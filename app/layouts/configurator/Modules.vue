@@ -163,6 +163,7 @@ const fileFormats = computed(() =>
 const modalLocationForm = ref({
   title: '',
   placeName: '',
+  icon: 'folder',
   type: 'menu' as 'menu' | 'module',
   order: 0,
   requiredRole: ['Управляющий'] as string[],
@@ -1021,6 +1022,7 @@ const selectModule = async (id: string | null) => {
 
   if (!id) {
     modulesStore.resetForm()
+    formData.value.icon = 'it'
     formData.value.code = getPlaceholder()
     savedEntryCode.value = formData.value.code
     expandedFolders.value = new Set()
@@ -1039,6 +1041,7 @@ const selectModule = async (id: string | null) => {
         name: full.name || '',
         fileName: full.fileName || '',
         description: full.description || '',
+        icon: full.icon || full.sticker || 'it',
         format: full.format || 'vue',
         code: full.code || getPlaceholder(),
         isPublic: full.isPublic || false,
@@ -1140,6 +1143,7 @@ const saveModule = async () => {
 
     const payload = {
       ...formData.value,
+      icon: formData.value.icon || 'it',
       code: formData.value.code || getPlaceholder(),
       files: mergedFiles,
       createdBy: currentUser.value
@@ -1490,6 +1494,7 @@ function openCreateLocationModal() {
   modalLocationForm.value = {
     title: '',
     placeName: '',
+    icon: 'folder',
     type: 'menu',
     order: 0,
     requiredRole: ['Управляющий'],
@@ -1525,6 +1530,7 @@ async function handleSaveLocation() {
           parentId,
           title: modalLocationForm.value.title,
           placeName: modalLocationForm.value.placeName,
+          icon: modalLocationForm.value.icon || 'folder',
           type: modalLocationForm.value.type === 'menu' ? 'folder' : 'item',
           order: modalLocationForm.value.order,
           requiredRole: modalLocationForm.value.requiredRole
@@ -1540,6 +1546,7 @@ async function handleSaveLocation() {
           action: 'createGroup',
           title: modalLocationForm.value.title,
           placeName: modalLocationForm.value.placeName,
+          icon: modalLocationForm.value.icon || 'folder',
           type: modalLocationForm.value.type,
           order: modalLocationForm.value.order,
           requiredRole: ['Управляющий']
@@ -1587,7 +1594,12 @@ const addModuleToMenu = async () => {
   }
   try {
     adding.value = true
-    await menuStore.addModuleToMenu(mod, selectedGroupId.value, selectedParentId.value, enterpriseId)
+    await menuStore.addModuleToMenu(
+        { ...mod, icon: formData.value.icon || mod.icon || 'it' },
+        selectedGroupId.value,
+        selectedParentId.value,
+        enterpriseId
+    )
     addNotification('info', 'Модуль добавлен в меню')
     menuStore.selectedGroupId = ''
     menuStore.selectedParentId = null
@@ -1711,6 +1723,7 @@ onMounted(async () => {
 
   if (!props.initialModuleId) {
     modulesStore.resetForm()
+    formData.value.icon = 'it'
     formData.value.code = getPlaceholder()
     savedEntryCode.value = formData.value.code
   }
@@ -1757,7 +1770,7 @@ onUnmounted(() => {
         </UIMoloButton>
 
         <div class="badge-title">
-          <UIMoloSticker name="it" :size="15" glow />
+          <UIMoloSticker :name="formData.icon || 'it'" :size="15" glow />
           <span>{{ isEditing ? formData.name || 'Модуль' : 'Новый модуль' }}</span>
         </div>
 
@@ -2366,6 +2379,11 @@ onUnmounted(() => {
                   placeholder="ui, chart, report"
               />
 
+              <UIMoloStickerPicker
+                  v-model="formData.icon"
+                  label="Иконка в меню (MoloSticker)"
+              />
+
               <div class="custom-check-row">
                 <UIMoloToggle
                     v-model="formData.isPublic"
@@ -2429,7 +2447,7 @@ onUnmounted(() => {
 
         <UIMoloSection>
           <template #header>
-            <span class="pane-sec-title">Иконка / Превью</span>
+            <span class="pane-sec-title">Превью-изображение</span>
           </template>
           <template #main>
             <div class="preview-box">
@@ -2571,6 +2589,11 @@ onUnmounted(() => {
                 placeholder="storage"
             />
           </div>
+
+          <UIMoloStickerPicker
+              v-model="modalLocationForm.icon"
+              label="Иконка раздела в меню"
+          />
 
           <UIMoloSelect
               v-model="modalLocationForm.parentId"

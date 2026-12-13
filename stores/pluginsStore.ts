@@ -1,6 +1,6 @@
 // stores/pluginsStore.ts
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAppStore } from './appStore'
 import { useMoloDb } from '~/composables/useMoloDb'
 import { buildAuthHeaders } from '~~/server/utils/auth/authContext'
@@ -12,14 +12,25 @@ export const usePluginsStore = defineStore('plugins', () => {
   const plugins = ref<EnterprisePlugin[]>([])
   const loading = ref(false)
   const loaded = ref(false)
+  const loadedEnterpriseId = ref<string>('')
   const dbReady = ref(false)
 
   const getEntId = () => {
-    return String(appStore.getEnterpriseId?.() || appStore.enterpriseData?._id || appStore.enterpriseId || '')
+    return String(appStore.enterpriseId || appStore.enterpriseData?._id || appStore.getEnterpriseId?.() || '')
+  }
+
+  const currentEnterpriseId = computed(() => getEntId())
+
+  const resetPlugins = () => {
+    plugins.value = []
+    loaded.value = false
+    loadedEnterpriseId.value = ''
   }
 
   const activePlugins = computed(() => {
-    return plugins.value.filter((p) => p.isEnabled)
+    const entId = currentEnterpriseId.value
+    if (!entId) return []
+    return plugins.value.filter((p) => p.isEnabled && p.enterpriseId === entId)
   })
 
   const matchesTargetWindow = (target: string, windowKey: string, windowData?: any): boolean => {
@@ -59,18 +70,35 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   const loadPlugins = async (enterpriseId?: string, force = false) => {
-    const entId = enterpriseId || getEntId()
-    if (!entId) return
-    if (loaded.value && !force) return
+    const entId = String(enterpriseId || getEntId() || '')
+    if (!entId) {
+      resetPlugins()
+      return
+    }
+    if (loaded.value && loadedEnterpriseId.value === entId && !force) return
+
+    // Сразу очищаем плагины предыдущего предприятия при смене предприятия
+    if (loadedEnterpriseId.value && loadedEnterpriseId.value !== entId) {
+      plugins.value = []
+      loaded.value = false
+      loadedEnterpriseId.value = ''
+    }
 
     loading.value = true
     try {
       let items: any[] = []
       try {
-        // Загружаем через MoloDB: база 'company' («Данные предприятия»), коллекция 'plugins'
-        const db = useMoloDb('company')
-        const res = await db.collection('plugins').find({})
-        items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : [])
+        if (String(appStore.enterpriseId || '') === entId) {
+          // Загружаем через MoloDB: база 'company' («Данные предприятия»), коллекция 'plugins'
+          const db = useMoloDb('company')
+          const res = await db.collection('plugins').find({})
+          items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : [])
+        } else {
+          const res: any = await $fetch(`/api/enterprises/${entId}/plugins`, {
+            headers: getAuthHeaders()
+          })
+          items = res?.plugins || []
+        }
       } catch (dbErr) {
         // Прямой запрос к API плагинов
         const res: any = await $fetch(`/api/enterprises/${entId}/plugins`, {
@@ -78,6 +106,10 @@ export const usePluginsStore = defineStore('plugins', () => {
         })
         items = res?.plugins || []
       }
+
+      // Защита от гонки: если пользователь уже переключился в другое предприятие — отбрасываем старый ответ
+      const activeEntId = getEntId()
+      if (activeEntId && activeEntId !== entId) return
 
       plugins.value = items.map((it: any) => ({
         _id: it._id || it.id,
@@ -99,6 +131,7 @@ export const usePluginsStore = defineStore('plugins', () => {
         createdAt: it.createdAt,
         updatedAt: it.updatedAt
       }))
+      loadedEnterpriseId.value = entId
       loaded.value = true
     } catch (e) {
       console.error('[PluginsStore] Ошибка загрузки плагинов предприятия:', e)
@@ -106,6 +139,15 @@ export const usePluginsStore = defineStore('plugins', () => {
       loading.value = false
     }
   }
+
+  // Автоматический сброс и перезагрузка плагинов при смене предприятия или выходе из сессии
+  watch(currentEnterpriseId, (newEntId, oldEntId) => {
+    if (newEntId === oldEntId) return
+    resetPlugins()
+    if (newEntId) {
+      void loadPlugins(newEntId, true)
+    }
+  })
 
   const savePlugin = async (plugin: Partial<EnterprisePlugin>) => {
     const entId = getEntId()
@@ -204,9 +246,11 @@ export const usePluginsStore = defineStore('plugins', () => {
     plugins,
     loading,
     loaded,
+    loadedEnterpriseId,
     activePlugins,
     pluginsForWindow,
     pluginsForSlot,
+    resetPlugins,
     loadPlugins,
     savePlugin,
     togglePlugin,

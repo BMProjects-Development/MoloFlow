@@ -132,7 +132,7 @@ async function compilePlugins() {
 
   for (const plugin of current) {
     if (!plugin.code?.trim()) continue
-    const cacheKey = `${plugin.name}_v${plugin.version || 1}`
+    const cacheKey = `${plugin.enterpriseId}_${plugin.name}_v${plugin.version || 1}`
     const cached = compiledCache.get(cacheKey)
 
     if (cached && cached.code === plugin.code) {
@@ -169,9 +169,7 @@ async function compilePlugins() {
 }
 
 onMounted(async () => {
-  if (!pluginsStore.loaded) {
-    await pluginsStore.loadPlugins()
-  }
+  await pluginsStore.loadPlugins()
   await compilePlugins()
   attachWindowObserver()
   checkTargets()

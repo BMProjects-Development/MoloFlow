@@ -9,6 +9,7 @@ export const DEFAULT_MENU_TREE = [
         id: 'company',
         placeName: 'company',
         title: 'Настройки предприятия',
+        icon: 'management',
         order: 1,
         requiredRole: ['Управляющий', 'Администратор'],
         isActive: true,
@@ -18,6 +19,7 @@ export const DEFAULT_MENU_TREE = [
                 id: 'enterprise',
                 placeName: 'enterprise',
                 title: 'Предприятие',
+                icon: 'construction',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: true,
@@ -26,31 +28,31 @@ export const DEFAULT_MENU_TREE = [
                         id: 'register',
                         placeName: 'register',
                         title: 'Регистрация предприятия',
+                        icon: 'user-plus',
                         type: 'item',
                         requiredRole: ['Управляющий', 'Администратор'],
                         isActive: true,
-                        componentName: 'Register',
-                        componentPath: 'company/enterprise/Register'
+                        componentName: 'Register'
                     },
                     {
                         id: 'login',
                         placeName: 'login',
                         title: 'Войти в предприятие',
+                        icon: 'key',
                         type: 'item',
                         requiredRole: ['Управляющий', 'Администратор'],
                         isActive: true,
-                        componentName: 'Login',
-                        componentPath: 'company/enterprise/Login'
+                        componentName: 'Login'
                     },
                     {
                         id: 'control',
                         placeName: 'control',
                         title: 'Управление предприятием',
+                        icon: 'management',
                         type: 'item',
                         requiredRole: ['Управляющий', 'Администратор'],
                         isActive: true,
-                        componentName: 'Control',
-                        componentPath: 'company/enterprise/Control'
+                        componentName: 'Control'
                     }
                 ]
             },
@@ -58,21 +60,21 @@ export const DEFAULT_MENU_TREE = [
                 id: 'molodb',
                 placeName: 'molodb',
                 title: 'Базы данных (MoloDB)',
+                icon: 'database',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: true,
-                componentName: 'MoloDBStudio',
-                componentPath: 'company/MoloDBStudio'
+                componentName: 'MoloDBStudio'
             },
             {
                 id: 'termsOfUse',
                 placeName: 'termsOfUse',
                 title: 'Условия пользования',
+                icon: 'file-text',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: false,
-                componentName: 'TermsOfUse',
-                componentPath: 'company/TermsOfUse'
+                componentName: 'TermsOfUse'
             }
         ]
     },
@@ -80,6 +82,7 @@ export const DEFAULT_MENU_TREE = [
         id: 'workspace_group',
         placeName: 'workspace_group',
         title: 'Рабочее пространство',
+        icon: 'folder',
         order: 2,
         requiredRole: ['Сотрудник', 'Управляющий', 'Администратор'],
         isActive: true,
@@ -89,6 +92,7 @@ export const DEFAULT_MENU_TREE = [
                 id: 'workspace',
                 placeName: 'workspace',
                 title: 'Пространство',
+                icon: 'folder-open',
                 type: 'item',
                 isActive: true,
                 componentName: 'Workspace'
@@ -97,6 +101,7 @@ export const DEFAULT_MENU_TREE = [
                 id: 'directory',
                 placeName: 'directory',
                 title: 'Справочники',
+                icon: 'glossary',
                 type: 'item',
                 isActive: true,
                 componentName: 'Directory'
@@ -107,6 +112,7 @@ export const DEFAULT_MENU_TREE = [
         id: 'settings',
         placeName: 'settings',
         title: 'Настройки',
+        icon: 'settings',
         order: 3,
         requiredRole: ['Сотрудник', 'Управляющий', 'Администратор'],
         isActive: true,
@@ -116,6 +122,7 @@ export const DEFAULT_MENU_TREE = [
                 id: 'customisation',
                 placeName: 'customisation',
                 title: 'Кастомизация',
+                icon: 'palette',
                 type: 'item',
                 requiredRole: ['Сотрудник', 'Управляющий', 'Администратор'],
                 isActive: true,
@@ -127,6 +134,7 @@ export const DEFAULT_MENU_TREE = [
         id: 'configurator',
         placeName: 'configurator',
         title: 'Конфигуратор MoloFlow',
+        icon: 'it',
         order: 4,
         requiredRole: ['Управляющий', 'Администратор'],
         isActive: true,
@@ -136,40 +144,44 @@ export const DEFAULT_MENU_TREE = [
                 id: 'modules',
                 placeName: 'modules',
                 title: 'Создание модуля',
+                icon: 'code',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: true,
-                componentName: 'Creature',
+                componentName: 'Creature'
             },
             {
                 id: 'plugins',
                 placeName: 'plugins',
                 title: 'Создание плагина',
+                icon: 'plug',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: true,
-                componentName: 'Plugins',
+                componentName: 'Plugins'
             },
             {
                 id: 'browser',
                 placeName: 'browser',
                 title: 'Браузер',
+                icon: 'globe',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: true,
-                componentName: 'Browser',
+                componentName: 'Browser'
             },
             {
                 id: 'preview',
                 placeName: 'preview',
                 title: 'Предпоказ модуля',
+                icon: 'eye',
                 type: 'item',
                 requiredRole: ['Управляющий', 'Администратор'],
                 isActive: false,
-                componentName: 'Preview',
+                componentName: 'Preview'
             }
         ]
-    },
+    }
 ]
 
 export async function syncTenantMenu(enterpriseId: string, force = false) {
@@ -182,6 +194,32 @@ export async function syncTenantMenu(enterpriseId: string, force = false) {
         const allDocs = await col.find({}).toArray()
         const seenTenantKeys = new Set<string>()
         const tenantDuplicateIds: any[] = []
+
+        const mergeItems = (existingItems: any[], defItems: any[]): boolean => {
+            let changed = false
+            for (const defItem of (defItems || [])) {
+                const found = existingItems.find(
+                    (it: any) => it.id === defItem.id || it.placeName === defItem.placeName
+                )
+                if (!found) {
+                    existingItems.push(defItem)
+                    changed = true
+                } else {
+                    if (defItem.icon && (!found.icon || force)) {
+                        found.icon = defItem.icon
+                        changed = true
+                    }
+                    if (defItem.items?.length) {
+                        found.items = found.items || []
+                        if (mergeItems(found.items, defItem.items)) {
+                            changed = true
+                        }
+                    }
+                }
+            }
+            return changed
+        }
+
         for (const doc of allDocs) {
             const key = String(doc.id || doc.placeName || '')
             if (key) {
@@ -223,20 +261,14 @@ export async function syncTenantMenu(enterpriseId: string, force = false) {
                     updatedAt: new Date()
                 })
             } else {
-                let modified = false
                 const existingItems = existing.items || []
-
-                for (const defItem of (defGroup.items || [])) {
-                    const found = existingItems.some(
-                        (it: any) => it.id === defItem.id || it.placeName === defItem.placeName
-                    )
-                    if (!found) {
-                        existingItems.push(defItem)
-                        modified = true
-                    }
-                }
+                let modified = mergeItems(existingItems, defGroup.items || [])
 
                 const updateDoc: any = { $set: { updatedAt: new Date() } }
+                if (defGroup.icon && (!existing.icon || force)) {
+                    updateDoc.$set.icon = defGroup.icon
+                    modified = true
+                }
                 if (modified) {
                     updateDoc.$set.items = existingItems
                 }

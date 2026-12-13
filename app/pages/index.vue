@@ -43,8 +43,6 @@ useHead({
 const loginOptions = [
   { value: '', label: 'Выберите вход', disabled: true },
   { value: 'Предприятие', label: 'Предприятие' },
-  { value: 'Склад', label: 'Склад' },
-  { value: 'Бухгалтерия', label: 'Бухгалтерия' }
 ]
 
 function selectOption(option: { value: string; label: string; disabled?: boolean }) {

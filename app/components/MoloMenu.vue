@@ -57,6 +57,7 @@ const createDynamicItems = () => {
         id: m.fileName || `module_${m._id}`,
         placeName: m.fileName || `module_${m._id}`,
         title: m.name || m.title || 'Без названия',
+        icon: m.icon || m.sticker || '',
         format: m.format || 'vue',
         isActive: true,
         isModule: true,
@@ -64,6 +65,7 @@ const createDynamicItems = () => {
         moduleData: {
           _id: m._id,
           name: m.name,
+          icon: m.icon || m.sticker || '',
           format: m.format,
           code: m.code || '',
           fileName: m.fileName
@@ -79,9 +81,14 @@ const cleanTitle = (text: string) => {
   return text.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim()
 }
 
-// Определение подходящего стикера для группы меню
-const getGroupSticker = (id: string, title: string) => {
-  const t = (title || '').toLowerCase()
+const getItemSticker = (item: any): string => {
+  return item?.icon || item?.sticker || item?.moduleData?.icon || item?.moduleData?.sticker || ''
+}
+
+const getGroupSticker = (group: any) => {
+  if (group?.icon || group?.sticker) return group.icon || group.sticker
+  const id = group?.id || ''
+  const t = (group?.title || '').toLowerCase()
   if (t.includes('плагин')) return 'puzzle'
   if (id === 'custom_dynamic_modules' || id === 'custom_modules' || t.includes('модул')) return 'it'
   if (t.includes('склад') || t.includes('товар') || t.includes('номенклатур')) return 'warehouse'
@@ -462,7 +469,12 @@ onUnmounted(() => {
                   >
                     <span class="search-icon">
                       <UIMoloSticker
-                          v-if="result.item.items?.length"
+                          v-if="getItemSticker(result.item)"
+                          :name="getItemSticker(result.item)"
+                          :size="18"
+                      />
+                      <UIMoloSticker
+                          v-else-if="result.item.items?.length"
                           name="folder"
                           :size="18"
                       />
@@ -493,10 +505,7 @@ onUnmounted(() => {
                       @click="selectCategory(group)"
                   >
                     <span class="rail-sticker-wrap">
-                      <UIMoloSticker
-                          :name="getGroupSticker(group.id, group.title)"
-                          :size="16"
-                      />
+                      <UIMoloSticker :name="getGroupSticker(group)" :size="16" />
                     </span>
                     <span class="rail-label">{{ cleanTitle(group.title) }}</span>
                     <span class="rail-count">{{ itemCount(group) }}</span>
@@ -527,14 +536,19 @@ onUnmounted(() => {
                     >
                       <span class="card-icon">
                         <UIMoloSticker
-                            v-if="item.items?.length"
+                            v-if="getItemSticker(item)"
+                            :name="getItemSticker(item)"
+                            :size="22"
+                        />
+                        <UIMoloSticker
+                            v-else-if="item.items?.length"
                             name="folder"
                             :size="20"
                         />
                         <img v-else-if="item.format === 'ts'" :src="tsIcon" alt="" />
                         <img v-else-if="item.format === 'js'" :src="jsIcon" alt="" />
                         <img v-else-if="item.format === 'py'" :src="pyIcon" alt="" />
-                        <img v-else :src="vueIcon"/>
+                        <img v-else :src="vueIcon" alt="" />
                       </span>
                       <span class="card-title">{{ cleanTitle(item.title) }}</span>
                       <span v-if="item.items?.length" class="card-meta">{{ item.items.length }} пунктов</span>

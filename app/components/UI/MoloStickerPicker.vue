@@ -1,17 +1,17 @@
 <!-- app/components/UI/MoloStickerPicker.vue -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { MOLO_STICKERS, MOLO_STICKER_CATEGORIES } from '~/utils/moloStickers'
+import {computed, ref} from 'vue'
+import {MOLO_STICKERS, MOLO_STICKER_CATEGORIES} from '~/utils/moloStickers'
 
 const props = withDefaults(
-  defineProps<{
-    modelValue?: string
-    label?: string
-  }>(),
-  {
-    modelValue: 'puzzle',
-    label: 'Иконка / стикер'
-  }
+    defineProps<{
+      modelValue?: string
+      label?: string
+    }>(),
+    {
+      modelValue: 'puzzle',
+      label: 'Иконка / стикер'
+    }
 )
 
 const emit = defineEmits<{
@@ -51,9 +51,9 @@ function selectSticker(name: string) {
   <div class="sticker-picker-field">
     <span v-if="label" class="picker-label">{{ label }}</span>
 
-    <UIMoloButton type="button" class="small default" @click="openPicker">
+    <UIMoloButton variant="action" type="button" class="small" @click="openPicker">
       <span class="trigger-icon-box">
-        <UIMoloSticker :name="modelValue || 'puzzle'" :size="14" />
+        <UIMoloSticker :name="modelValue || 'puzzle'" :size="14"/>
       </span>
       <span class="trigger-text">
         <strong>{{ currentOption?.label || modelValue || 'Выбрать стикер' }}</strong>
@@ -61,39 +61,39 @@ function selectSticker(name: string) {
     </UIMoloButton>
 
     <UIMoloModal
-      v-model="open"
-      title="Выбор стикера MoloSticker"
-      width="720px"
-      cancel-text="Закрыть"
-      @cancel="open = false"
+        v-model="open"
+        title="Выбор стикера MoloSticker"
+        width="720px"
+        cancel-text="Закрыть"
+        @cancel="open = false"
     >
       <template #body>
         <div class="sticker-modal-body">
           <div class="sticker-search-row">
             <UIMoloInput
-              v-model="search"
-              compact
-              placeholder="Поиск стикера по названию или ключу (например: discord, таблица, сервер)..."
+                v-model="search"
+                compact
+                placeholder="Поиск стикера по названию или ключу (например: discord, таблица, сервер)..."
             />
             <span class="sticker-count">{{ filteredStickers.length }} шт.</span>
           </div>
 
           <div class="sticker-categories">
             <UIMoloButton
-              type="button"
-              class="small"
-              :class="{ active: activeCategory === 'Все' }"
-              @click="activeCategory = 'Все'"
+                type="button"
+                class="small"
+                :class="{ active: activeCategory === 'Все' }"
+                @click="activeCategory = 'Все'"
             >
               Все ({{ MOLO_STICKERS.length }})
             </UIMoloButton>
             <UIMoloButton
-              v-for="cat in MOLO_STICKER_CATEGORIES"
-              :key="cat"
-              type="button"
-              class="small"
-              :class="{ confirm: activeCategory === cat }"
-              @click="activeCategory = cat"
+                v-for="cat in MOLO_STICKER_CATEGORIES"
+                :key="cat"
+                type="button"
+                class="small"
+                :class="{ confirm: activeCategory === cat }"
+                @click="activeCategory = cat"
             >
               {{ cat }}
             </UIMoloButton>
@@ -101,16 +101,16 @@ function selectSticker(name: string) {
 
           <div v-if="filteredStickers.length" class="stickers-grid">
             <UIMoloButton
-              v-for="st in filteredStickers"
-              :key="st.name"
-              type="button"
-              class="sticker-tile"
-              :class="{ selected: st.name === modelValue }"
-              :title="`${st.label} (${st.name})`"
-              @click="selectSticker(st.name)"
+                v-for="st in filteredStickers"
+                :key="st.name"
+                class="sticker-tile"
+                :class="{ selected: st.name === modelValue }"
+                :title="`${st.label} (${st.name})`"
+                @click="selectSticker(st.name)"
             >
-              <UIMoloSticker :name="st.name" :size="20" :glow="st.name === modelValue" />
+              <UIMoloSticker :name="st.name" :size="20" :glow="st.name === modelValue"/>
               <span class="tile-label">{{ st.label }}</span>
+              <span class="tile-code"> {{ st.name }} </span>
             </UIMoloButton>
           </div>
           <div v-else class="stickers-empty">
@@ -133,12 +133,6 @@ function selectSticker(name: string) {
 .picker-label {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
-}
-
-
-.picker-trigger:hover {
-  border-color: rgba(56, 189, 248, 0.5);
-  background: rgba(56, 189, 248, 0.08);
 }
 
 .trigger-text {
@@ -251,7 +245,6 @@ function selectSticker(name: string) {
 
 .sticker-tile.selected {
   border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.18);
   color: #38bdf8;
 }
 
@@ -266,6 +259,9 @@ function selectSticker(name: string) {
 }
 
 .tile-code {
+  position: absolute;
+  top: 2px;
+  right: 5px;
   font-size: 9.5px;
   color: rgba(148, 163, 184, 0.8);
   font-family: monospace;

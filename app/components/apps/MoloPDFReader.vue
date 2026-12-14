@@ -1492,26 +1492,26 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
     <!-- ───── верхняя панель ───── -->
     <header class="topbar">
       <div class="tb-left">
-        <button class="icon-btn" :class="{ active: showThumbs }" title="Миниатюры страниц" :disabled="!hasDoc"
+        <UIMoloButton class="icon-btn small transparent" :class="{ confirm: showThumbs }" title="Миниатюры страниц" :disabled="!hasDoc"
                 @click="showThumbs = !showThumbs">
           <UIMoloSticker name="sidebar"/>
-        </button>
+        </UIMoloButton>
         <span class="badge">PDF РЕДАКТОР</span>
         <span class="file-name" :title="displayName">{{ displayName }}</span>
       </div>
 
       <div v-if="hasDoc" class="tb-center">
         <div class="pill">
-          <button class="icon-btn" title="Отдалить" @click="zoomOut">
+          <UIMoloButton class="icon-btn small transparent" title="Отдалить" @click="zoomOut">
             <UIMoloSticker name="zoom-out"/>
-          </button>
-          <span class="zoom-val" title="Сбросить до 100%" @click="zoom = 100">{{ zoom }}%</span>
-          <button class="icon-btn" title="Приблизить" @click="zoomIn">
+          </UIMoloButton>
+          <UIMoloButton class="small transparent" title="Сбросить до 100%" @click="zoom = 100">{{ zoom }}%</UIMoloButton>
+          <UIMoloButton class="icon-btn small transparent" title="Приблизить" @click="zoomIn">
             <UIMoloSticker name="zoom-in"/>
-          </button>
-          <button class="icon-btn" title="По ширине" @click="fitWidth()">
+          </UIMoloButton>
+          <UIMoloButton class="icon-btn small transparent" title="По ширине" @click="fitWidth()">
             <UIMoloSticker name="fit"/>
-          </button>
+          </UIMoloButton>
         </div>
         <div class="pill">
           <input class="page-input" type="number" min="1" :max="pages.length" :value="currentPageIdx + 1"
@@ -1573,9 +1573,9 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
           <span>Штамп</span>
         </UIMoloButton>
         <div v-if="stampMenu" class="menu">
-          <button v-for="s in STAMPS" :key="s.label" class="menu-item" @click="addStamp(s)">
+          <UIMoloButton v-for="s in STAMPS" :key="s.label" class="small transparent full menu-item" @click="addStamp(s)">
             <i class="dot" :style="{ background: s.color }"/>{{ s.label }}
-          </button>
+          </UIMoloButton>
         </div>
       </div>
     </div>
@@ -1597,8 +1597,7 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
       </template>
 
       <div v-if="activeType === 'rect' || activeType === 'ellipse'" class="field">
-        <span class="lbl">Заливка</span>
-        <label class="check"><input type="checkbox" :checked="!!propView.fill" @change="toggleFill"/></label>
+        <UIMoloToggle :model-value="!!propView.fill" t-label="Заливка" compact @update:model-value="toggleFill" />
         <input v-if="propView.fill" type="color" class="color-input" :value="propView.fill" @pointerdown="beginProp"
                @input="onFillColor" @change="endProp"/>
       </div>
@@ -1625,12 +1624,12 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
       </div>
 
       <div v-if="selected" class="field push">
-        <button class="icon-btn" title="Дублировать (Ctrl+D)" @click="duplicateSelected">
+        <UIMoloButton class="icon-btn small transparent" title="Дублировать (Ctrl+D)" @click="duplicateSelected">
           <UIMoloSticker name="copy"/>
-        </button>
-        <button class="icon-btn danger" title="Удалить (Del)" @click="removeSelected">
+        </UIMoloButton>
+        <UIMoloButton class="icon-btn small transparent close" title="Удалить (Del)" @click="removeSelected">
           <UIMoloSticker name="trash"/>
-        </button>
+        </UIMoloButton>
       </div>
     </div>
 
@@ -1648,24 +1647,24 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
           <div class="thumb-foot" @click.stop>
             <span class="thumb-num">{{ i + 1 }}</span>
             <div class="thumb-actions">
-              <button class="mini" title="Повернуть влево" @click="rotatePage(i, -90)">
+              <UIMoloButton class="mini small transparent" title="Повернуть влево" @click="rotatePage(i, -90)">
                 <UIMoloSticker name="rotate-ccw" :size="13"/>
-              </button>
-              <button class="mini" title="Повернуть вправо" @click="rotatePage(i, 90)">
+              </UIMoloButton>
+              <UIMoloButton class="mini small transparent" title="Повернуть вправо" @click="rotatePage(i, 90)">
                 <UIMoloSticker name="rotate-cw" :size="13"/>
-              </button>
-              <button class="mini" title="Выше" :disabled="i === 0" @click="movePage(i, -1)">
+              </UIMoloButton>
+              <UIMoloButton class="mini small transparent" title="Выше" :disabled="i === 0" @click="movePage(i, -1)">
                 <UIMoloSticker name="up" :size="13"/>
-              </button>
-              <button class="mini" title="Ниже" :disabled="i === pages.length - 1" @click="movePage(i, 1)">
+              </UIMoloButton>
+              <UIMoloButton class="mini small transparent" title="Ниже" :disabled="i === pages.length - 1" @click="movePage(i, 1)">
                 <UIMoloSticker name="down" :size="13"/>
-              </button>
-              <button class="mini" title="Пустая страница после этой" @click="addBlankPage(i)">
+              </UIMoloButton>
+              <UIMoloButton class="mini small transparent" title="Пустая страница после этой" @click="addBlankPage(i)">
                 <UIMoloSticker name="file-plus" :size="13"/>
-              </button>
-              <button class="mini danger" title="Удалить страницу" @click="deletePage(i)">
+              </UIMoloButton>
+              <UIMoloButton class="mini small transparent close" title="Удалить страницу" @click="deletePage(i)">
                 <UIMoloSticker name="trash" :size="13"/>
-              </button>
+              </UIMoloButton>
             </div>
           </div>
         </div>
@@ -1742,10 +1741,12 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
         <div v-else class="empty">
           <div v-if="loading" class="spinner"/>
           <template v-else>
-            <UIMoloSticker name="folder" :size="44"/>
+            <UIMoloSticker name="pdf" :size="48"/>
             <h3>PDF-файл не загружен</h3>
             <p>Перетащите файл в это окно или выберите его на компьютере</p>
-            <button class="btn primary" @click="openFileDialog">Выбрать PDF-файл</button>
+            <UIMoloButton class="confirm" @click="openFileDialog">
+              <UIMoloSticker name="folder" :size="15"/> Выбрать PDF-файл
+            </UIMoloButton>
           </template>
         </div>
       </div>
@@ -1756,9 +1757,9 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
       <div class="modal">
         <div class="modal-head">
           <b>Нарисуйте подпись</b>
-          <button class="icon-btn" @click="sigOpen = false">
+          <UIMoloButton class="icon-btn small transparent" @click="sigOpen = false">
             <UIMoloSticker name="x"/>
-          </button>
+          </UIMoloButton>
         </div>
         <canvas
             ref="sigCanvas" class="sig-pad" width="900" height="320"
@@ -1771,9 +1772,9 @@ defineExpose({save: saveDoc, getPdf: buildPdf, download: downloadPdf})
                     :style="{ background: c }" @click="sigColor = c"/>
           </div>
           <span class="grow"/>
-          <button v-if="sigSaved" class="btn" @click="useSavedSignature">Сохранённая</button>
-          <button class="btn" @click="clearSig">Очистить</button>
-          <button class="btn primary" @click="applySignature">Вставить</button>
+          <UIMoloButton v-if="sigSaved" class="small transparent" @click="useSavedSignature">Сохранённая</UIMoloButton>
+          <UIMoloButton class="small transparent" @click="clearSig">Очистить</UIMoloButton>
+          <UIMoloButton class="small confirm" @click="applySignature">Вставить</UIMoloButton>
         </div>
       </div>
     </div>

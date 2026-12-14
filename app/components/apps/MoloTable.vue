@@ -4,12 +4,24 @@ import type {FUniver, Univer} from '@univerjs/presets'
 import {createUniver, LocaleType, mergeLocales} from '@univerjs/presets'
 import {UniverSheetsCorePreset} from '@univerjs/preset-sheets-core'
 import UniverPresetSheetsCoreRuRU from '@univerjs/preset-sheets-core/locales/ru-RU'
-import excelIcon from '~~/app/assets/icons/excel.svg'
 import '@univerjs/preset-sheets-core/lib/index.css'
 import * as XLSX from 'xlsx'
 import {type DirectoryLookupItem, useDirectoryInterpolator} from '~/composables/useDirectoryInterpolator'
 import DirectorySuggestDropdown from '~/components/directory/DirectorySuggestDropdown.vue'
 import type {ApiImportPayload, ApiSource} from '~/composables/table/useApiTable'
+import {
+  EXCEL_FORMULAS,
+  EXCEL_TEMPLATES,
+  colIndexToLetter,
+  computeSelectionStats,
+  exportActiveSheetToCsv,
+  exportActiveSheetToJson,
+  extractActiveSheetMatrix,
+  printActiveSheet,
+  type ExcelFormulaHint,
+  type ExcelTemplateDef,
+  type SelectionStats,
+} from '~/utils/office/excelTools'
 
 const props = defineProps<{
   modelValue?: Record<string, any>
@@ -20,10 +32,53 @@ const emit = defineEmits<{
   (e: 'resolve-variable', payload: { rawExpression: string; apply: (replacement: string) => void }): void
 }>()
 
-const {fetchAllDirectories} = useDirectoryInterpolator()
+const {fetchAllDirectories, fetchDefinitions, customDefs} = useDirectoryInterpolator()
 
 const containerEl = ref<HTMLElement | null>(null)
 const suggestDropdownRef = ref<InstanceType<typeof DirectorySuggestDropdown> | null>(null)
+
+/* ── Выпадающие панели инструментов Excel ── */
+const activeMenu = ref<null | 'export' | 'templates' | 'data' | 'formulas' | 'directory'>(null)
+const selectionStats = ref<SelectionStats | null>(null)
+const sheetFrozen = ref(false)
+const toastMessage = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+
+function showToast(msg: string) {
+  toastMessage.value = msg
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastMessage.value = ''
+  }, 2600)
+}
+
+function toggleMenu(name: 'export' | 'templates' | 'data' | 'formulas' | 'directory') {
+  activeMenu.value = activeMenu.value === name ? null : name
+}
+
+function handleToolbarOutsideClick(e: MouseEvent) {
+  if (!(e.target as HTMLElement)?.closest('.excel-popover-host')) {
+    activeMenu.value = null
+  }
+}
+
+const directorySlugs = computed(() => {
+  const map = new Map<string, { slug: string; title: string; count: number }>()
+  for (const item of allDirectoryItems.value) {
+    const slug = item.directorySlug || 'default'
+    const existing = map.get(slug)
+    if (existing) {
+      existing.count++
+    } else {
+      map.set(slug, {
+        slug,
+        title: item.directoryTitle || slug,
+        count: 1,
+      })
+    }
+  }
+  return Array.from(map.values())
+})
 
 let univerInstance: Univer | null = null
 let univerAPIInstance: FUniver | null = null
@@ -498,6 +553,339 @@ function removeApiSource(id: string) {
   flushEmit()
 }
 
+/* ───────────────────────── Прокачанные инструменты Excel ───────────────────────── */
+
+function createTemplateSheet(tpl: ExcelTemplateDef) {
+  activeMenu.value = null
+  const wb: any = univerAPIInstance?.getActiveWorkbook()
+  if (!wb) return
+
+  const values: any[][] = [tpl.headers, ...tpl.rows]
+  const cols = tpl.headers.length
+  const sheet = wb.create(uniqueSheetName(wb, tpl.sheetName), Math.max(values.length + 25, 100), Math.max(cols + 5, 26))
+  ensureSheetCapacity(sheet, values.length, cols)
+  sheet.getRange(0, 0, values.length, cols).setValues(values)
+
+  try {
+    const head = sheet.getRange(0, 0, 1, cols)
+    head.setFontWeight?.('bold')
+    head.setBackground?.('#1e293b')
+    head.setFontColor?.('#ffffff')
+
+    // Подсветка строк ИТОГО
+    for (let r = 1; r < values.length; r++) {
+      const rowText = values[r]!.map(v => String(v ?? '')).join(' ').toUpperCase()
+      if (rowText.includes('ИТОГО') || rowText.includes('ВСЕГО') || rowText.includes('САЛЬДО')) {
+        const totalRange = sheet.getRange(r, 0, 1, cols)
+        totalRange.setFontWeight?.('bold')
+        totalRange.setBackground?.('#e0f2fe')
+      } else if (r % 2 === 0) {
+        sheet.getRange(r, 0, 1, cols).setBackground?.('#f8fafc')
+      }
+    }
+
+    if (tpl.widths) {
+      tpl.widths.forEach((w, c) => sheet.setColumnWidth?.(c, w))
+    }
+    sheet.setFrozenRows?.(1)
+  } catch (e) {
+    console.warn('Ошибка стилизации шаблона:', e)
+  }
+
+  wb.setActiveSheet?.(sheet)
+  flushEmit()
+  showToast(`Создан лист «${tpl.title}» с живыми формулами`)
+}
+
+function importDirectoryAsSheet(slug: string, title: string) {
+  activeMenu.value = null
+  const wb: any = univerAPIInstance?.getActiveWorkbook()
+  if (!wb) return
+
+  const items = allDirectoryItems.value.filter(i => (i.directorySlug || 'default') === slug)
+  if (!items.length) {
+    showToast('Справочник пуст')
+    return
+  }
+
+  const def = customDefs.value.find(d => d.slug === slug)
+  const extraKeys = new Set<string>()
+  if (def?.fields?.length) {
+    def.fields.forEach((f: any) => {
+      if (f.key && f.type !== 'file') extraKeys.add(f.key)
+    })
+  } else {
+    items.slice(0, 30).forEach(it => {
+      const attrs = it.raw?.attributes || {}
+      Object.keys(attrs).forEach(k => {
+        const v = attrs[k]
+        if (typeof v !== 'object' && !String(v || '').startsWith('data:image/')) extraKeys.add(k)
+      })
+    })
+  }
+
+  const keysList = Array.from(extraKeys).slice(0, 15)
+  const labelMap = new Map<string, string>()
+  def?.fields?.forEach((f: any) => {
+    if (f.key) labelMap.set(f.key, f.label || f.key)
+  })
+
+  const headers = ['Название', 'Код', ...keysList.map(k => labelMap.get(k) || k)]
+  const rows = items.map(it => {
+    const attrs = it.raw?.attributes || {}
+    return [
+      it.title || '',
+      it.code || '',
+      ...keysList.map(k => {
+        const val = attrs[k] ?? it.raw?.[k] ?? ''
+        return typeof val === 'boolean' ? (val ? 'Да' : 'Нет') : val
+      }),
+    ]
+  })
+
+  const values = [headers, ...rows]
+  const cols = headers.length
+  const sheet = wb.create(uniqueSheetName(wb, title), Math.max(values.length + 20, 100), Math.max(cols + 4, 26))
+  ensureSheetCapacity(sheet, values.length, cols)
+  sheet.getRange(0, 0, values.length, cols).setValues(values)
+
+  try {
+    const head = sheet.getRange(0, 0, 1, cols)
+    head.setFontWeight?.('bold')
+    head.setBackground?.('#1e293b')
+    head.setFontColor?.('#ffffff')
+    sheet.setFrozenRows?.(1)
+  } catch {}
+
+  wb.setActiveSheet?.(sheet)
+  autoFitAllColumns(false)
+  flushEmit()
+  showToast(`Выгружено записей из «${title}»: ${rows.length}`)
+}
+
+function autoFitAllColumns(announce = true) {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || !info.rows.length) return
+
+  const cols = info.maxC + 1
+  for (let c = 0; c < cols; c++) {
+    let maxLen = 6
+    for (let r = 0; r < Math.min(info.rows.length, 300); r++) {
+      const len = String(info.rows[r]?.[c] ?? '').length
+      if (len > maxLen) maxLen = len
+    }
+    const w = Math.min(360, Math.max(68, maxLen * 7.5 + 22))
+    info.sheet.setColumnWidth?.(c, Math.round(w))
+  }
+  flushEmit()
+  if (announce) showToast('Ширина всех колонок подобрана автоматически')
+}
+
+function toggleFreezeHeader() {
+  activeMenu.value = null
+  const sheet = univerAPIInstance?.getActiveWorkbook()?.getActiveSheet()
+  if (!sheet) return
+  sheetFrozen.value = !sheetFrozen.value
+  try {
+    sheet.setFrozenRows?.(sheetFrozen.value ? 1 : 0)
+    flushEmit()
+    showToast(sheetFrozen.value ? 'Первая строка (шапка) закреплена' : 'Закрепление строки снято')
+  } catch (e) {
+    console.warn('Freeze error:', e)
+  }
+}
+
+function formatAsZebraTable() {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || !info.rows.length) return
+
+  const cols = info.maxC + 1
+  try {
+    const head = info.sheet.getRange(0, 0, 1, cols)
+    head.setFontWeight?.('bold')
+    head.setBackground?.('#1e293b')
+    head.setFontColor?.('#ffffff')
+
+    for (let r = 1; r <= info.maxR; r++) {
+      info.sheet.getRange(r, 0, 1, cols).setBackground?.(r % 2 === 0 ? '#f1f5f9' : '#ffffff')
+    }
+    info.sheet.setFrozenRows?.(1)
+    sheetFrozen.value = true
+  } catch (e) {
+    console.warn('Format table error:', e)
+  }
+  autoFitAllColumns(false)
+  flushEmit()
+  showToast('Таблица оформлена в стиле «Зебра»')
+}
+
+function addAutoSumRow() {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || info.rows.length < 2) {
+    showToast('Нужно минимум 2 строки с данными')
+    return
+  }
+
+  const targetRow = info.maxR + 1
+  const cols = info.maxC + 1
+  ensureSheetCapacity(info.sheet, targetRow + 2, cols)
+
+  const sumRow: any[] = Array(cols).fill('')
+  sumRow[0] = 'ИТОГО'
+  let numericCols = 0
+
+  for (let c = 0; c < cols; c++) {
+    let hasNum = false
+    for (let r = 1; r <= info.maxR; r++) {
+      const val = info.rows[r]?.[c]
+      if (typeof val === 'number' || (typeof val === 'string' && val.trim() !== '' && Number.isFinite(Number(val.replace(',', '.'))))) {
+        hasNum = true
+        break
+      }
+    }
+    if (hasNum && c > 0) {
+      const colLetter = colIndexToLetter(c)
+      sumRow[c] = `=SUM(${colLetter}2:${colLetter}${info.maxR + 1})`
+      numericCols++
+    }
+  }
+
+  info.sheet.getRange(targetRow, 0, 1, cols).setValues([sumRow])
+  try {
+    const rng = info.sheet.getRange(targetRow, 0, 1, cols)
+    rng.setFontWeight?.('bold')
+    rng.setBackground?.('#dbeafe')
+  } catch {}
+
+  flushEmit()
+  showToast(`Добавлена строка ИТОГО (формул: ${numericCols})`)
+}
+
+function removeDuplicateRows() {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || info.rows.length < 2) return
+
+  const [header, ...body] = info.rows
+  const seen = new Set<string>()
+  const unique: any[][] = [header!]
+  let removed = 0
+
+  for (const row of body) {
+    const key = JSON.stringify(row.map(v => String(v ?? '').trim().toLowerCase()))
+    if (seen.has(key)) {
+      removed++
+    } else {
+      seen.add(key)
+      unique.push(row)
+    }
+  }
+
+  if (!removed) {
+    showToast('Дубликатов строк не найдено')
+    return
+  }
+
+  const cols = info.maxC + 1
+  info.sheet.getRange(0, 0, info.rows.length, cols).clearContent?.()
+  info.sheet.getRange(0, 0, unique.length, cols).setValues(unique)
+  flushEmit()
+  showToast(`Удалено дубликатов: ${removed}`)
+}
+
+function cleanEmptyRowsAndTrim() {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || !info.rows.length) return
+
+  const cleaned = info.rows
+    .map(row => row.map(cell => (typeof cell === 'string' ? cell.trim() : cell)))
+    .filter(row => row.some(c => c !== '' && c !== null && c !== undefined))
+
+  const removed = info.rows.length - cleaned.length
+  const cols = info.maxC + 1
+  info.sheet.getRange(0, 0, info.rows.length, cols).clearContent?.()
+  if (cleaned.length) {
+    info.sheet.getRange(0, 0, cleaned.length, cols).setValues(cleaned)
+  }
+  flushEmit()
+  showToast(`Очищено пустых строк: ${removed}, пробелы обрезаны`)
+}
+
+function sortByActiveColumn(direction: 'asc' | 'desc') {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || info.rows.length < 3) return
+
+  const sel = info.sheet.getSelection?.()?.getActiveRange?.() ?? info.sheet.getActiveRange?.()
+  const colIdx = Math.min(info.maxC, Math.max(0, sel?.getColumn?.() ?? 0))
+
+  const [header, ...body] = info.rows
+  const sorted = [...body].sort((a, b) => {
+    const va = a[colIdx] ?? ''
+    const vb = b[colIdx] ?? ''
+    const na = Number(String(va).replace(',', '.'))
+    const nb = Number(String(vb).replace(',', '.'))
+    let cmp = 0
+    if (String(va).trim() !== '' && String(vb).trim() !== '' && Number.isFinite(na) && Number.isFinite(nb)) {
+      cmp = na - nb
+    } else {
+      cmp = String(va).localeCompare(String(vb), 'ru', { numeric: true })
+    }
+    return direction === 'asc' ? cmp : -cmp
+  })
+
+  const cols = info.maxC + 1
+  info.sheet.getRange(0, 0, info.rows.length, cols).setValues([header!, ...sorted])
+  flushEmit()
+  showToast(`Сортировка по колонке ${colIndexToLetter(colIdx)} (${direction === 'asc' ? 'А→Я' : 'Я→А'})`)
+}
+
+function highlightPosNegNumbers() {
+  activeMenu.value = null
+  const info = extractActiveSheetMatrix(univerAPIInstance)
+  if (!info || info.rows.length < 2) return
+
+  let marked = 0
+  for (let r = 1; r <= info.maxR; r++) {
+    for (let c = 0; c <= info.maxC; c++) {
+      const val = info.rows[r]?.[c]
+      if (typeof val !== 'number') continue
+      const cellRng = info.sheet.getRange(r, c, 1, 1)
+      if (val < 0) {
+        cellRng.setBackground?.('#fee2e2')
+        cellRng.setFontColor?.('#b91c1c')
+        marked++
+      } else if (val > 0) {
+        cellRng.setBackground?.('#dcfce7')
+        cellRng.setFontColor?.('#15803d')
+        marked++
+      }
+    }
+  }
+  flushEmit()
+  showToast(`Подсвечено числовых ячеек: ${marked}`)
+}
+
+function insertFormulaToActiveCell(f: ExcelFormulaHint) {
+  activeMenu.value = null
+  const sheet = univerAPIInstance?.getActiveWorkbook()?.getActiveSheet()
+  if (!sheet) return
+  const sel = sheet.getSelection?.()?.getActiveRange?.() ?? sheet.getActiveRange?.()
+  const r = sel?.getRow?.() ?? 0
+  const c = sel?.getColumn?.() ?? 0
+  sheet.getRange(r, c, 1, 1).setValue(f.insertText)
+  flushEmit()
+  showToast(`Вставлена формула ${f.name} в ${colIndexToLetter(c)}${r + 1}`)
+}
+
+function refreshSelectionStats() {
+  selectionStats.value = computeSelectionStats(univerAPIInstance)
+}
+
 /* ───────────────────────── Перехват {@...} в ячейках ───────────────────────── */
 
 function placeSuggest() {
@@ -639,7 +1027,9 @@ function handleExternalImport(e: any) {
 }
 
 onMounted(async () => {
+  document.addEventListener('click', handleToolbarOutsideClick)
   // Загружаем подсказки справочников в фоне, не задерживая мгновенный запуск таблицы
+  fetchDefinitions().catch(() => {})
   fetchAllDirectories().then(items => {
     allDirectoryItems.value = items || []
   }).catch(() => {})
@@ -745,6 +1135,7 @@ onMounted(async () => {
         window.dispatchEvent(new CustomEvent('moloflow:table-cell-change', { detail: { command } }))
       }
     }
+    requestAnimationFrame(refreshSelectionStats)
   })
   commandUnsub = () => (typeof sub === 'function' ? sub() : sub?.dispose?.())
   void workbook
@@ -769,6 +1160,8 @@ watch(() => props.modelValue, (val) => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', handleToolbarOutsideClick)
+  if (toastTimer) clearTimeout(toastTimer)
   if (typeof window !== 'undefined') {
     if ((window as any).__moloTableAPI?.univerAPI === univerAPIInstance) {
       (window as any).__moloTableAPI = null
@@ -815,14 +1208,142 @@ onBeforeUnmount(() => {
     />
 
     <div class="sheet-toolbar">
-      <div class="btn-group">
-        <UIMoloButton class="small" title="Экспорт в Excel (.xlsx)" @click="exportToXlsx">
-          <img :src="excelIcon" alt="" style="width: 12px;">
+      <!-- Экспорт / Импорт / Печать -->
+      <div class="btn-group excel-popover-host" style="position: relative;">
+        <UIMoloButton class="small" title="Экспорт таблицы (XLSX / CSV / JSON)" @click="toggleMenu('export')">
+          <UIMoloSticker name="excel" :size="14"/>
+          <span>Экспорт</span>
+          <UIMoloSticker name="down" :size="11"/>
         </UIMoloButton>
-        <UIMoloButton class="small" title="Импорт из Excel" @click="triggerExcelImport">
+        <div v-if="activeMenu === 'export'" class="excel-menu" @click.stop>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="activeMenu = null; exportToXlsx()">
+            <UIMoloSticker name="excel" :size="14"/> Excel (.xlsx)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="activeMenu = null; exportActiveSheetToCsv(univerAPIInstance)">
+            <UIMoloSticker name="file-text" :size="14"/> CSV для Excel (.csv)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="activeMenu = null; exportActiveSheetToJson(univerAPIInstance)">
+            <UIMoloSticker name="dev-json" :size="14"/> JSON-массив (.json)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="activeMenu = null; printActiveSheet(univerAPIInstance)">
+            <UIMoloSticker name="print" :size="14"/> Печать / PDF
+          </UIMoloButton>
+        </div>
+
+        <UIMoloButton class="small" title="Импорт из Excel (.xlsx, .xls, .csv, .ods)" @click="triggerExcelImport">
           <UIMoloSticker name="folder"/>
         </UIMoloButton>
+        <UIMoloButton class="small" title="Печать активного листа" @click="printActiveSheet(univerAPIInstance)">
+          <UIMoloSticker name="print"/>
+        </UIMoloButton>
       </div>
+
+      <div class="toolbar-sep"/>
+
+      <!-- Шаблоны, Данные, Формулы, Справочники -->
+      <div class="btn-group excel-popover-host" style="position: relative;">
+        <UIMoloButton class="small" title="Готовые бизнес-таблицы с формулами" @click="toggleMenu('templates')">
+          <UIMoloSticker name="table" :size="13"/>
+          <span>Шаблоны</span>
+          <UIMoloSticker name="down" :size="11"/>
+        </UIMoloButton>
+        <div v-if="activeMenu === 'templates'" class="excel-menu wide" @click.stop>
+          <div class="excel-menu-title">Создать лист по шаблону</div>
+          <UIMoloButton
+            v-for="tpl in EXCEL_TEMPLATES"
+            :key="tpl.id"
+            class="small transparent full excel-tpl-btn"
+            @click="createTemplateSheet(tpl)"
+          >
+            <div class="excel-tpl-inner">
+              <span class="tpl-head"><b>{{ tpl.title }}</b> <small>{{ tpl.category }}</small></span>
+              <span class="tpl-desc">{{ tpl.description }}</span>
+            </div>
+          </UIMoloButton>
+        </div>
+
+        <UIMoloButton class="small" title="Инструменты обработки данных" @click="toggleMenu('data')">
+          <UIMoloSticker name="zap" :size="13"/>
+          <span>Данные</span>
+          <UIMoloSticker name="down" :size="11"/>
+        </UIMoloButton>
+        <div v-if="activeMenu === 'data'" class="excel-menu wide" @click.stop>
+          <div class="excel-menu-title">Операции с активным листом</div>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="addAutoSumRow">
+            <UIMoloSticker name="sigma" :size="13"/> Добавить строку ИТОГО (AutoSum)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="formatAsZebraTable">
+            <UIMoloSticker name="palette" :size="13"/> Оформить как таблицу («Зебра»)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="autoFitAllColumns(true)">
+            <UIMoloSticker name="fit" :size="13"/> Авто-ширина всех колонок
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="toggleFreezeHeader">
+            <UIMoloSticker :name="sheetFrozen ? 'unlock' : 'lock'" :size="13"/> {{ sheetFrozen ? 'Открепить шапку' : 'Закрепить 1-ю строку' }}
+          </UIMoloButton>
+          <div class="excel-menu-divider" />
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="sortByActiveColumn('asc')">
+            <UIMoloSticker name="up" :size="13"/> Сортировать колонку (А → Я / 0 → 9)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="sortByActiveColumn('desc')">
+            <UIMoloSticker name="down" :size="13"/> Сортировать колонку (Я → А / 9 → 0)
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="highlightPosNegNumbers">
+            <UIMoloSticker name="trend-up" :size="13"/> Подсветить + / − числа
+          </UIMoloButton>
+          <div class="excel-menu-divider" />
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="removeDuplicateRows">
+            <UIMoloSticker name="filter" :size="13"/> Удалить дубликаты строк
+          </UIMoloButton>
+          <UIMoloButton class="small transparent full excel-menu-btn" @click="cleanEmptyRowsAndTrim">
+            <UIMoloSticker name="backspace" :size="13"/> Убрать пустые строки и лишние пробелы
+          </UIMoloButton>
+        </div>
+
+        <UIMoloButton class="small" title="Справочник формул (fx)" @click="toggleMenu('formulas')">
+          <UIMoloSticker name="sigma" :size="13"/>
+          <span>fx</span>
+          <UIMoloSticker name="down" :size="11"/>
+        </UIMoloButton>
+        <div v-if="activeMenu === 'formulas'" class="excel-menu wide formulas" @click.stop>
+          <div class="excel-menu-title">Вставить формулу в активную ячейку</div>
+          <UIMoloButton
+            v-for="f in EXCEL_FORMULAS"
+            :key="f.name"
+            class="small transparent full excel-tpl-btn"
+            @click="insertFormulaToActiveCell(f)"
+          >
+            <div class="excel-tpl-inner">
+              <span class="tpl-head"><b>{{ f.name }}</b> <code>{{ f.syntax }}</code></span>
+              <span class="tpl-desc">{{ f.desc }}</span>
+            </div>
+          </UIMoloButton>
+        </div>
+
+        <UIMoloButton class="small" title="Выгрузить справочник MoloFlow на лист" @click="toggleMenu('directory')">
+          <UIMoloSticker name="database" :size="13"/>
+          <span>Справочники</span>
+          <UIMoloSticker name="down" :size="11"/>
+        </UIMoloButton>
+        <div v-if="activeMenu === 'directory'" class="excel-menu wide" @click.stop>
+          <div class="excel-menu-title">Импорт справочника в таблицу</div>
+          <div v-if="!directorySlugs.length" class="excel-menu-empty">Справочники ещё загружаются или пусты</div>
+          <UIMoloButton
+            v-for="d in directorySlugs"
+            :key="d.slug"
+            class="small transparent full excel-menu-btn"
+            @click="importDirectoryAsSheet(d.slug, d.title)"
+          >
+            <UIMoloSticker name="folder" :size="13"/>
+            <span>{{ d.title }}</span>
+            <small style="opacity:0.65; margin-left: auto;">({{ d.count }})</small>
+          </UIMoloButton>
+        </div>
+      </div>
+
+      <div class="toolbar-sep"/>
+
+      <!-- API и MoloGraph -->
       <div class="btn-group">
         <UIMoloButton class="small" title="Подключить API и показать данные таблицей" @click="apiModalOpen = true">
           <UIMoloSticker name="dev-json"/>
@@ -832,12 +1353,29 @@ onBeforeUnmount(() => {
         </UIMoloButton>
       </div>
 
-    <div class="toolbar-sep"/>
-    <div class="toolbar-group">
-      <span class="toolbar-hint">Поддерживаются форматы: <b>.xlsx, .xls, .csv</b> · Данные из внешнего сервиса — кнопка <b>API</b></span>
+      <div v-if="toastMessage" class="excel-toast">
+        <UIMoloSticker name="check" :size="12" /> {{ toastMessage }}
+      </div>
     </div>
-  </div>
-  <div ref="containerEl" class="molo-sheet-root"/>
+
+    <div ref="containerEl" class="molo-sheet-root"/>
+
+    <!-- Нижняя аналитическая статус-строка Excel -->
+    <div v-if="selectionStats" class="excel-statusbar">
+      <span>Ячеек: <b>{{ selectionStats.cells }}</b> (заполнено: {{ selectionStats.nonEmpty }})</span>
+      <template v-if="selectionStats.numericCount > 0">
+        <span>·</span>
+        <span>Чисел: <b>{{ selectionStats.numericCount }}</b></span>
+        <span>·</span>
+        <span>Сумма: <b>{{ selectionStats.sum.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }}</b></span>
+        <span>·</span>
+        <span>Среднее: <b>{{ selectionStats.avg.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }}</b></span>
+        <span>·</span>
+        <span>Мин: <b>{{ selectionStats.min.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }}</b></span>
+        <span>·</span>
+        <span>Макс: <b>{{ selectionStats.max.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }}</b></span>
+      </template>
+    </div>
 
   <AppsMoloAPIImportModal
       v-model="apiModalOpen"
@@ -919,5 +1457,129 @@ onBeforeUnmount(() => {
   display: flex !important;
   flex-direction: column !important;
   min-height: 0 !important;
+}
+
+.excel-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 210px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #1a1c26;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  padding: 5px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.excel-menu.wide {
+  min-width: 300px;
+}
+
+.excel-menu-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #64748b;
+  padding: 4px 8px 6px;
+  font-weight: 700;
+}
+
+.excel-menu-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.excel-menu-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 0;
+}
+
+.excel-menu-btn {
+  justify-content: flex-start !important;
+  text-align: left;
+}
+
+.excel-tpl-btn {
+  justify-content: flex-start !important;
+  text-align: left;
+  height: auto !important;
+  padding: 6px 9px !important;
+}
+
+.excel-tpl-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.excel-tpl-inner .tpl-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.excel-tpl-inner .tpl-head small {
+  font-size: 10px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.excel-tpl-inner .tpl-head code {
+  font-size: 10px;
+  color: #93c5fd;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.excel-tpl-inner .tpl-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: normal;
+  text-align: left;
+}
+
+.excel-toast {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  padding: 3px 10px;
+  border-radius: 6px;
+}
+
+.excel-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  background: #14151c;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.excel-statusbar b {
+  color: #38bdf8;
 }
 </style>

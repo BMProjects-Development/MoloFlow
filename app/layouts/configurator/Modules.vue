@@ -13,11 +13,6 @@ import { useModuleCache } from '~~/app/composables/compiler/useModuleCache'
 import { useNotifications } from '~~/app/composables/useNotifications'
 import { useLogger } from '~~/app/composables/useLogger'
 
-import jsIcon from '~~/app/assets/icons/js.svg'
-import tsIcon from '~~/app/assets/icons/ts.svg'
-import vueIcon from '~~/app/assets/icons/vue.svg'
-import pyIcon from '~~/app/assets/icons/py.svg'
-
 defineOptions({
   inheritAttrs: false
 })
@@ -223,11 +218,11 @@ const stripExtension = (filename: string): string => {
   return idx > 0 ? filename.slice(0, idx) : filename
 }
 
-const getFileIcon = (format?: string) => {
-  if (format === 'vue') return vueIcon
-  if (format === 'ts') return tsIcon
-  if (format === 'py') return pyIcon
-  if (format === 'js') return jsIcon
+const getFileSticker = (format?: string): string | null => {
+  if (format === 'vue') return 'vue'
+  if (format === 'ts') return 'ts'
+  if (format === 'py') return 'py'
+  if (format === 'js') return 'js'
   return null
 }
 
@@ -1959,11 +1954,11 @@ onUnmounted(() => {
                 :title="formData.name ? `${formData.name} (${entryFileName})` : entryFileName"
                 @click="openTab(ENTRY_TAB_ID)"
             >
-              <img
-                  v-if="getFileIcon(formData.format)"
-                  :src="getFileIcon(formData.format)!"
+              <UIMoloSticker
+                  v-if="getFileSticker(formData.format)"
+                  :name="getFileSticker(formData.format)!"
+                  :size="15"
                   class="tree-ext-icon"
-                  alt=""
               />
               <span class="tree-label-group">
                 <span class="tree-label">{{ entryFileName }}</span>
@@ -2034,11 +2029,11 @@ onUnmounted(() => {
                   @dragstart="onTreeFileDragStart(node.path, $event)"
                   @dragend="onTreeFileDragEnd"
               >
-                <img
-                    v-if="getFileIcon(node.format)"
-                    :src="getFileIcon(node.format)!"
+                <UIMoloSticker
+                    v-if="getFileSticker(node.format)"
+                    :name="getFileSticker(node.format)!"
+                    :size="15"
                     class="tree-ext-icon"
-                    alt=""
                 />
                 <UIMoloSticker v-else name="dev-json" :size="13" class="json-sticker" />
 
@@ -2123,11 +2118,11 @@ onUnmounted(() => {
                   :size="12"
                   class="deps-sticker"
               />
-              <img
-                  v-else-if="getFileIcon(getTabMeta(tabId).format)"
-                  :src="getFileIcon(getTabMeta(tabId).format)!"
+              <UIMoloSticker
+                  v-else-if="getFileSticker(getTabMeta(tabId).format)"
+                  :name="getFileSticker(getTabMeta(tabId).format)!"
+                  :size="14"
                   class="tab-ext-icon"
-                  alt=""
               />
               <UIMoloSticker v-else name="dev-json" :size="12" class="json-sticker" />
 

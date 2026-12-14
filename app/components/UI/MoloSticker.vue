@@ -1,12 +1,24 @@
 <!-- components/ui/MoloSticker.vue -->
 <script setup lang="ts">
 import { computed } from 'vue'
+import wordIcon from '~~/app/assets/icons/word.svg'
+import excelIcon from '~~/app/assets/icons/excel.svg'
+import formsIcon from '~~/app/assets/icons/forms.svg'
+import pdfIcon from '~~/app/assets/icons/pdf.svg'
+import imageFileIcon from '~~/app/assets/icons/image.svg'
+import jsIcon from '~~/app/assets/icons/js.svg'
+import tsIcon from '~~/app/assets/icons/ts.svg'
+import pyIcon from '~~/app/assets/icons/py.svg'
+import vueIcon from '~~/app/assets/icons/vue.svg'
 
 export type StickerName =
 // Разделы и шаблоны
     | 'departments' | 'it' | 'finance' | 'bank' | 'bank_accounts' | 'counterparties'
     | 'nomenclature' | 'warehouse' | 'glossary' | 'construction' | 'store' | 'sales'
     | 'management' | 'production' | 'services'
+    // Форматы файлов и технологии (цветные SVG-иконки)
+    | 'word' | 'excel' | 'forms' | 'primary' | 'pdf' | 'image-file'
+    | 'js' | 'ts' | 'py' | 'vue'
     // Файлы, действия и тулбары
     | 'folder' | 'folder-open' | 'history' | 'lock' | 'unlock' | 'key' | 'shield'
     | 'edit' | 'trash' | 'phone' | 'mail' | 'send' | 'archive'
@@ -74,7 +86,26 @@ const ALIASES: Record<string, string> = {
   options: 'context',
   'more-horizontal': 'more-h',
   'more-vertical': 'more-v',
-  tool: 'services'
+  tool: 'services',
+  docx: 'word',
+  xlsx: 'excel',
+  primary: 'forms',
+  torg: 'forms',
+  python: 'py',
+  javascript: 'js',
+  typescript: 'ts'
+}
+
+const ASSET_ICONS: Record<string, string> = {
+  word: wordIcon,
+  excel: excelIcon,
+  forms: formsIcon,
+  pdf: pdfIcon,
+  'image-file': imageFileIcon,
+  js: jsIcon,
+  ts: tsIcon,
+  py: pyIcon,
+  vue: vueIcon
 }
 
 const ICONS: Record<string, PathDef[]> = {
@@ -705,7 +736,10 @@ const ICONS: Record<string, PathDef[]> = {
 
 const activeIcon = computed(() => ALIASES[props.name] ?? props.name)
 
+const assetSrc = computed(() => ASSET_ICONS[activeIcon.value] ?? null)
+
 const paths = computed(() => {
+  if (assetSrc.value) return null
   const list = ICONS[activeIcon.value]
   if (!list) {
     if (import.meta.dev) console.warn(`[MoloSticker] неизвестная иконка: "${props.name}"`)
@@ -721,7 +755,15 @@ const paths = computed(() => {
       :class="{ 'with-glow': glow }"
       :style="{ width: resolvedSize, height: resolvedSize, color: color }"
   >
+    <img
+        v-if="assetSrc"
+        :src="assetSrc"
+        alt=""
+        class="sticker-img"
+        draggable="false"
+    />
     <svg
+        v-else
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -759,14 +801,20 @@ const paths = computed(() => {
   box-sizing: border-box;
 }
 
-.sticker-svg {
+.sticker-svg,
+.sticker-img {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.sticker-svg {
   overflow: visible;
 }
 
-.with-glow {
-  filter: drop-shadow(0 0 6px currentColor);
+.sticker-img {
+  object-fit: contain;
+  user-select: none;
 }
+
 </style>

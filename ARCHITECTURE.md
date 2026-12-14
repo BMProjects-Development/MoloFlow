@@ -100,4 +100,4 @@ useMoloDb('directories').departments.find(...)
 
 - Пользователь пишет Vue / JS / TS / Python-модули в разделе разработки.
 - Фронтенд компилирует `.vue`/`.ts` модули в `app/composables/compiler/useModuleCompiler.ts` (через `@vue/compiler-sfc`, с глобальными композаблами из `moduleComposables.client.ts`).
-- Серверные эндпоинты и боты публикуются через `/api/enterprises/:id/moloEndpoints/.../publish` на внешний **MoloFlow Gateway**, URL которого задаётся в `MOLOFLOW_GATEWAY_URL`.
+- Серверные эндпоинты и боты публикуются через `/api/enterprises/:id/moloEndpoints/.../publish` на внешний **MoloFlow Gateway** (развёрнут на Render: `https://moloflow-gateway.onrender.com`), URL которого задаётся в `MOLOFLOW_GATEWAY_URL`.

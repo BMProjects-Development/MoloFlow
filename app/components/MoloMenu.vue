@@ -3,10 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useEnterprise } from '~~/app/composables/useEnterprise'
 import lock from '~~/public/lock.svg'
-import tsIcon from '~~/app/assets/icons/ts.svg'
-import jsIcon from '~~/app/assets/icons/js.svg'
-import pyIcon from '~~/app/assets/icons/py.svg'
-import vueIcon from '~~/app/assets/icons/vue.svg'
 import { useAppStore } from '~~/stores/appStore'
 import { buildAuthHeaders } from '~~/server/utils/auth/authContext'
 import { useMenuStore } from '~~/stores/menuStore'
@@ -478,9 +474,10 @@ onUnmounted(() => {
                           name="folder"
                           :size="18"
                       />
-                      <img v-else-if="result.item.format === 'ts'" :src="tsIcon" alt="" />
-                      <img v-else-if="result.item.format === 'js'" :src="jsIcon" alt="" />
-                      <span v-else class="vue-badge">V</span>
+                      <UIMoloSticker v-else-if="result.item.format === 'ts'" name="ts" :size="18" />
+                      <UIMoloSticker v-else-if="result.item.format === 'js'" name="js" :size="18" />
+                      <UIMoloSticker v-else-if="result.item.format === 'py'" name="py" :size="18" />
+                      <UIMoloSticker v-else name="vue" :size="18" />
                     </span>
                     <span class="search-texts">
                       <span class="search-title">{{ cleanTitle(result.item.title) }}</span>
@@ -545,18 +542,18 @@ onUnmounted(() => {
                             name="folder"
                             :size="20"
                         />
-                        <img v-else-if="item.format === 'ts'" :src="tsIcon" alt="" />
-                        <img v-else-if="item.format === 'js'" :src="jsIcon" alt="" />
-                        <img v-else-if="item.format === 'py'" :src="pyIcon" alt="" />
-                        <img v-else :src="vueIcon" alt="" />
+                        <UIMoloSticker v-else-if="item.format === 'ts'" name="ts" :size="22" />
+                        <UIMoloSticker v-else-if="item.format === 'js'" name="js" :size="22" />
+                        <UIMoloSticker v-else-if="item.format === 'py'" name="py" :size="22" />
+                        <UIMoloSticker v-else name="vue" :size="22" />
                       </span>
                       <span class="card-title">{{ cleanTitle(item.title) }}</span>
-                      <span v-if="item.items?.length" class="card-meta">{{ item.items.length }} пунктов</span>
+                      <span v-if="item.items?.length" class="card-meta-items">{{ item.items.length }} пунктов</span>
                       <span v-else-if="item.isScript" class="card-meta">
                         <span v-if="executingModules.has(item.moduleId)" class="executing-indicator">
                           выполняется...
                         </span>
-                        <span v-else>скрипт · {{ item.format }}</span>
+                        <span v-else class="card-meta-items" >скрипт · {{ item.format }}</span>
                       </span>
                     </UIMoloButton>
                   </div>
@@ -957,6 +954,13 @@ onUnmounted(() => {
   font-size: 11px;
   color: var(--text-muted);
   font-family: 'JetBrains Mono', monospace;
+}
+
+.card-meta-items {
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  font-size: 9px;
 }
 
 .executing-indicator {

@@ -70,7 +70,6 @@ function toggle() {
   display: flex;
   flex-direction: row;
   gap: 0.4rem;
-  width: 100%;
   user-select: none;
 }
 
@@ -79,6 +78,9 @@ function toggle() {
 }
 
 .top-label {
+  display: flex;
+  text-align: center;
+  align-items: center;
   font-size: 0.85rem;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.8);

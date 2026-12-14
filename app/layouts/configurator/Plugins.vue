@@ -1712,7 +1712,6 @@ async function handleDeletePlugin() {
   flex-direction: column;
   gap: 10px;
   overflow-y: auto;
-  background: var(--half_opacity_bg, #141419);
   border-left: 1px solid var(--half_opacity_border, rgba(255, 255, 255, 0.08));
 }
 

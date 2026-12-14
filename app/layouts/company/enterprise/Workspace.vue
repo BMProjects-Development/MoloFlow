@@ -2,11 +2,6 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import excelIcon from '~~/app/assets/icons/excel.svg'
-import wordIcon from '~~/app/assets/icons/word.svg'
-import primaryIcon from '~~/app/assets/icons/forms.svg'
-import pdfIcon from '~~/app/assets/icons/pdf.svg'
-import imageIcon from '~~/app/assets/icons/image.svg'
 import { useDirectoryInterpolator, type DirectoryLookupItem } from '~/composables/useDirectoryInterpolator'
 import DirectoryResolutionModal from '~/components/directory/DirectoryResolutionModal.vue'
 import { useWorkspaceStore, type DocType, type DocData, type SpaceFolder, type SpaceDocument, type DocVersionMeta } from '~~/stores/workspaceStore'
@@ -45,12 +40,12 @@ function getWorkspaceEnterpriseId(): string {
   return ''
 }
 
-const DOC_ICONS: Record<DocType, string> = {
-  excel: excelIcon,
-  word: wordIcon,
-  pdf: pdfIcon,
-  primary: primaryIcon,
-  image: imageIcon
+const DOC_STICKERS: Record<DocType, string> = {
+  excel: 'excel',
+  word: 'word',
+  pdf: 'pdf',
+  primary: 'forms',
+  image: 'image-file'
 }
 
 const DOC_TYPE_LABELS: Record<DocType, string> = {
@@ -809,8 +804,8 @@ function formatSize(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' МБ'
 }
 
-function docIcon(type: DocType): string {
-  return DOC_ICONS[type] || excelIcon
+function docSticker(type: DocType): string {
+  return DOC_STICKERS[type] || 'excel'
 }
 
 function handleClickOutside(e: MouseEvent) {
@@ -908,26 +903,26 @@ onUnmounted(() => {
           </UIMoloButton>
 
           <div v-if="createMenuOpen" class="create-menu">
-            <button class="create-menu-item" @click="openCreateDocModal('excel')">
-              <img class="create-menu-icon" :src="docIcon('excel')" alt="" />
+            <UIMoloButton class="small transparent full create-menu-item" @click="openCreateDocModal('excel')">
+              <UIMoloSticker class="create-menu-icon" name="excel" :size="16" />
               <span>Таблица (Excel)</span>
-            </button>
-            <button class="create-menu-item" @click="openCreateDocModal('word')">
-              <img class="create-menu-icon" :src="docIcon('word')" alt="" />
+            </UIMoloButton>
+            <UIMoloButton class="small transparent full create-menu-item" @click="openCreateDocModal('word')">
+              <UIMoloSticker class="create-menu-icon" name="word" :size="16" />
               <span>Документ (Word)</span>
-            </button>
-            <button class="create-menu-item" @click="openCreateDocModal('primary')">
-              <img class="create-menu-icon" :src="docIcon('primary')" alt="" />
+            </UIMoloButton>
+            <UIMoloButton class="small transparent full create-menu-item" @click="openCreateDocModal('primary')">
+              <UIMoloSticker class="create-menu-icon" name="forms" :size="16" />
               <span>Первичка (ТОРГ)</span>
-            </button>
-            <button class="create-menu-item" @click="openCreateDocModal('pdf')">
-              <img class="create-menu-icon" :src="docIcon('pdf')" alt="" />
+            </UIMoloButton>
+            <UIMoloButton class="small transparent full create-menu-item" @click="openCreateDocModal('pdf')">
+              <UIMoloSticker class="create-menu-icon" name="pdf" :size="16" />
               <span>PDF Документ</span>
-            </button>
-            <button class="create-menu-item" @click="openCreateDocModal('image')">
-              <img class="create-menu-icon" :src="docIcon('image')" alt="" />
+            </UIMoloButton>
+            <UIMoloButton class="small transparent full create-menu-item" @click="openCreateDocModal('image')">
+              <UIMoloSticker class="create-menu-icon" name="image-file" :size="16" />
               <span>Изображение</span>
-            </button>
+            </UIMoloButton>
           </div>
         </div>
       </section>
@@ -951,9 +946,9 @@ onUnmounted(() => {
           <div class="sidebar-section-heading">
             <span>Проводник</span>
             <div class="tree-heading-actions">
-              <button class="add-folder-mini-btn" title="Новая папка" @click="openCreateFolderModal">
+              <UIMoloButton class="small transparent add-folder-mini-btn" title="Новая папка" @click="openCreateFolderModal">
                 <UIMoloSticker name="plus" :size="11" />
-              </button>
+              </UIMoloButton>
               <span class="badge-pill">{{ folders.length }}</span>
             </div>
           </div>
@@ -993,14 +988,13 @@ onUnmounted(() => {
                   @dragleave="onFolderDragLeave"
                   @drop="onFolderDrop($event, item.folder.id)"
               >
-                <button
-                    type="button"
-                    class="tree-chevron"
+                <UIMoloButton
+                    class="small transparent tree-chevron"
                     :class="{ invisible: !item.hasChildren, expanded: item.isExpanded }"
-                    @click.stop="toggleFolderExpand(item.folder.id)"
+                    @click="toggleFolderExpand(item.folder.id)"
                 >
                   <UIMoloSticker name="right" :size="10" />
-                </button>
+                </UIMoloButton>
 
                 <UIMoloSticker
                     :name="item.isExpanded ? 'folder-open' : 'folder'"
@@ -1022,12 +1016,12 @@ onUnmounted(() => {
                 <template v-else>
                   <span class="node-title">{{ item.folder.name }}</span>
                   <div class="node-actions" @click.stop>
-                    <button class="node-action-btn" title="Переименовать" @click.stop="startFolderRename(item.folder)">
+                    <UIMoloButton class="small transparent" title="Переименовать" @click="startFolderRename(item.folder)">
                       <UIMoloSticker name="pen" :size="12" />
-                    </button>
-                    <button class="node-action-btn delete" title="Удалить" @click.stop="requestRemoveFolder(item.folder.id)">
+                    </UIMoloButton>
+                    <UIMoloButton class="small transparent close" title="Удалить" @click="requestRemoveFolder(item.folder.id)">
                       <UIMoloSticker name="trash" :size="12" />
-                    </button>
+                    </UIMoloButton>
                   </div>
                 </template>
               </div>
@@ -1043,7 +1037,7 @@ onUnmounted(() => {
                   @click="workspaceStore.openDoc(item.doc.id)"
                   @dblclick.stop="startRename(item.doc)"
               >
-                <img class="tree-type-icon" :src="docIcon(item.doc.type)" alt="" draggable="false" />
+                <UIMoloSticker class="tree-type-icon" :name="docSticker(item.doc.type)" :size="14" />
 
                 <input
                     v-if="renamingId === item.doc.id"
@@ -1087,14 +1081,13 @@ onUnmounted(() => {
               <span class="badge-pill">{{ filteredBottomDocuments.length }}</span>
             </div>
 
-            <button
-                type="button"
-                class="list-mode-toggle"
+            <UIMoloButton
+                class="small transparent list-mode-toggle"
                 :title="sidebarListMode === 'folder' ? 'Показать все файлы' : 'Показать файлы папки'"
                 @click="sidebarListMode = sidebarListMode === 'folder' ? 'all' : 'folder'"
             >
               {{ sidebarListMode === 'folder' ? 'Все' : 'Папка' }}
-            </button>
+            </UIMoloButton>
           </div>
 
           <div v-if="isLoading" class="files-empty-state">
@@ -1117,7 +1110,7 @@ onUnmounted(() => {
                 @dragstart="onDocDragStart($event, doc.id)"
                 @click="workspaceStore.openDoc(doc.id)"
             >
-              <img class="file-card-icon" :src="docIcon(doc.type)" alt="" draggable="false" />
+              <UIMoloSticker class="file-card-icon" :name="docSticker(doc.type)" :size="16" />
 
               <div class="file-card-info">
                 <input
@@ -1141,22 +1134,22 @@ onUnmounted(() => {
               </div>
 
               <div class="node-actions" @click.stop>
-                <button
+                <UIMoloButton
                     v-if="renamingId !== doc.id"
-                    class="node-action-btn"
+                    class="small transparent"
                     title="Переименовать"
-                    @click.stop="startRename(doc)"
+                    @click="startRename(doc)"
                 >
                   <UIMoloSticker name="pen" :size="12" />
-                </button>
-                <button
+                </UIMoloButton>
+                <UIMoloButton
                     v-if="renamingId !== doc.id"
-                    class="node-action-btn delete"
+                    class="small transparent close"
                     title="Удалить"
-                    @click.stop="requestRemove(doc.id)"
+                    @click="requestRemove(doc.id)"
                 >
                   <UIMoloSticker name="trash" :size="12" />
-                </button>
+                </UIMoloButton>
               </div>
             </div>
           </div>
@@ -1223,7 +1216,7 @@ onUnmounted(() => {
 
               <div class="formats-grid">
                 <div class="format-card" @click="openCreateDocModal('excel')">
-                  <img class="format-icon" :src="docIcon('excel')" alt="Таблицы" />
+                  <UIMoloSticker class="format-icon" name="excel" :size="28" />
                   <div class="format-info">
                     <strong>Таблицы</strong>
                     <span class="format-ext">.xlsx, .xls, .csv</span>
@@ -1231,7 +1224,7 @@ onUnmounted(() => {
                 </div>
 
                 <div class="format-card" @click="openCreateDocModal('word')">
-                  <img class="format-icon" :src="docIcon('word')" alt="Документы" />
+                  <UIMoloSticker class="format-icon" name="word" :size="28" />
                   <div class="format-info">
                     <strong>Документы</strong>
                     <span class="format-ext">.docx, текст, A4</span>
@@ -1239,15 +1232,15 @@ onUnmounted(() => {
                 </div>
 
                 <div class="format-card" @click="openCreateDocModal('primary')">
-                  <img class="format-icon" :src="docIcon('primary')" alt="Бланки" />
+                  <UIMoloSticker class="format-icon" name="forms" :size="28" />
                   <div class="format-info">
                     <strong>Первичка</strong>
-                    <span class="format-ext">ТОРГ-12, Акты, Счета</span>
+                    <span class="format-ext">ТОРГ-12, Акты, Счета, УПД</span>
                   </div>
                 </div>
 
                 <div class="format-card" @click="openCreateDocModal('pdf')">
-                  <img class="format-icon" :src="docIcon('pdf')" alt="PDF" />
+                  <UIMoloSticker class="format-icon" name="pdf" :size="28" />
                   <div class="format-info">
                     <strong>PDF Документы</strong>
                     <span class="format-ext">Печать, штампы, подпись</span>
@@ -1255,7 +1248,7 @@ onUnmounted(() => {
                 </div>
 
                 <div class="format-card" @click="openCreateDocModal('image')">
-                  <img class="format-icon" :src="docIcon('image')" alt="Изображения" />
+                  <UIMoloSticker class="format-icon" name="image-file" :size="28" />
                   <div class="format-info">
                     <strong>Изображения</strong>
                     <span class="format-ext">.png, .jpeg, сканы</span>
@@ -1280,7 +1273,7 @@ onUnmounted(() => {
                   @mousedown.middle.prevent="closeTab(doc.id)"
                   @dblclick="startRename(doc)"
               >
-                <img class="tab-type-icon" :src="docIcon(doc.type)" alt="" draggable="false" />
+                <UIMoloSticker class="tab-type-icon" :name="docSticker(doc.type)" :size="14" />
 
                 <input
                     v-if="renamingId === doc.id"
@@ -1293,9 +1286,9 @@ onUnmounted(() => {
                 />
                 <span v-else class="tab-label" :title="doc.name">{{ doc.name }}</span>
 
-                <button class="tab-close-btn" title="Закрыть вкладку" @click.stop="closeTab(doc.id)">
+                <UIMoloButton class="small transparent tab-close-btn" title="Закрыть вкладку" @click="closeTab(doc.id)">
                   <UIMoloSticker name="x" :size="12" />
-                </button>
+                </UIMoloButton>
               </div>
             </div>
           </div>
@@ -1369,7 +1362,7 @@ onUnmounted(() => {
         </div>
 
         <div class="drawer-info-card">
-          <img class="drawer-doc-icon" :src="docIcon(activeDocument.type)" alt="" />
+          <UIMoloSticker class="drawer-doc-icon" :name="docSticker(activeDocument.type)" :size="32" />
           <strong>{{ activeDocument.name }}</strong>
           <span>Текущий размер: {{ formatSize(activeDocument.size) }}</span>
         </div>
@@ -1468,7 +1461,7 @@ onUnmounted(() => {
       <template #body>
         <div class="modal-form-vertical">
           <div class="type-preview-banner">
-            <img class="type-banner-icon" :src="docIcon(newDocType)" alt="" />
+            <UIMoloSticker class="type-banner-icon" :name="docSticker(newDocType)" :size="32" />
             <div class="type-banner-text">
               <strong>{{ DOC_TYPE_LABELS[newDocType] }}</strong>
               <span>
@@ -1879,7 +1872,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 8px;
   border-radius: 6px;
   cursor: pointer;
   font-size: 12px;
@@ -1897,11 +1889,6 @@ onUnmounted(() => {
   background: rgba(56, 189, 248, 0.14);
   color: #fff;
   font-weight: 500;
-}
-
-.tree-node.drag-over {
-  background: rgba(56, 189, 248, 0.25) !important;
-  outline: 1px dashed #38bdf8;
 }
 
 .tree-chevron {
@@ -1943,7 +1930,6 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1958,29 +1944,6 @@ onUnmounted(() => {
 .tree-node:hover .node-actions,
 .file-card-item:hover .node-actions {
   opacity: 1;
-}
-
-.node-action-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-  color: var(--ws-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.1s;
-}
-
-.node-action-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
-.node-action-btn.delete:hover {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
 }
 
 .rename-input {

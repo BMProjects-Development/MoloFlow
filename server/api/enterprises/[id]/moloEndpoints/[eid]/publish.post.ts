@@ -3,7 +3,12 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import mongoose from 'mongoose'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
 import { resolveActor, toHttpError } from '~~/server/utils/moloDb/access'
-import { getMoloFlowGatewayPublicUrl, isMoloFlowGatewayConfigured } from '~~/server/utils/integrations/moloFlowGateway'
+import {
+    getMoloFlowGatewayBaseUrl,
+    getMoloFlowGatewayPublicUrl,
+    getMoloFlowGatewayPublishKey,
+    isMoloFlowGatewayConfigured,
+} from '~~/server/utils/integrations/moloFlowGateway'
 import { getModuleSandbox } from '~~/app/utils/moduleSandbox'
 import { buildPythonBundleFromMoloDb } from '~~/server/utils/python/pythonRunner'
 
@@ -171,13 +176,14 @@ export default defineEventHandler(async (event) => {
         }
 
         // 3. Отправляем публикацию на MoloFlow Gateway по HTTP
-        const gatewayUrl = (process.env.MOLOFLOW_GATEWAY_URL || '').trim().replace(/\/+$/, '')
-        const publishKey = (process.env.MOLOFLOW_GATEWAY_PUBLISH_KEY || process.env.GATEWAY_PUBLISH_KEY || '').trim()
+        const gatewayUrl = getMoloFlowGatewayBaseUrl()
+        const publishKey = getMoloFlowGatewayPublishKey()
 
         if (gatewayUrl && publishKey) {
             try {
                 await $fetch(`${gatewayUrl}/api/v1/publish`, {
                     method: 'POST',
+                    timeout: 60_000,
                     headers: { 'x-gateway-publish-key': publishKey },
                     body: {
                         endpointId: String(endpoint._id),

@@ -9,8 +9,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Дефолтная строка подключения подставится, если в среде пусто
     mongodb: process.env.MONGODB_URI || '',
-    moloFlowConnectUrl: process.env.MOLOFLOW_CONNECT_URL || '',
-    moloFlowConnectPublishKey: process.env.MOLOFLOW_CONNECT_PUBLISH_KEY || '',
+    moloFlowGatewayUrl: process.env.MOLOFLOW_GATEWAY_URL || '',
+    moloFlowGatewayPublishKey: process.env.MOLOFLOW_GATEWAY_PUBLISH_KEY || process.env.GATEWAY_PUBLISH_KEY || '',
     public: {
       appVersion: pkg.version || '1.0.0'
     }
@@ -35,15 +35,38 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    resolve: {
+      dedupe: [
+        'prosemirror-view',
+        'prosemirror-state',
+        'prosemirror-model',
+        'prosemirror-transform',
+        'prosemirror-tables',
+        '@tiptap/core',
+        '@tiptap/pm',
+        '@tiptap/vue-3',
+      ]
+    },
     optimizeDeps: {
-      exclude: [
+      include: [
+        'prosemirror-view',
+        'prosemirror-state',
+        'prosemirror-model',
+        'prosemirror-transform',
+        'prosemirror-tables',
+        '@tiptap/core',
+        '@tiptap/pm/state',
+        '@tiptap/pm/view',
+        '@tiptap/vue-3',
+        '@tiptap/starter-kit',
+        '@tiptap/extension-table',
         '@tiptap/extension-text-style',
         '@tiptap/extension-text-align',
         '@tiptap/extension-image',
-        '@tiptap/extension-table',
-        '@tiptap/extension-font-family',
         '@tiptap/extension-color',
         '@tiptap/extension-highlight',
+        '@tiptap/extension-subscript',
+        '@tiptap/extension-superscript',
       ]
     },
     json: {

@@ -23,6 +23,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'close': []
+  'focus': []
   'minimize': []
   'move': [position: { x: number; y: number }]
   'resize': [size: { width: number; height: number }]
@@ -31,7 +32,13 @@ const emit = defineEmits<{
   'snap-preview': [snapState: WindowSnapState]
 }>()
 
-const { openWindow, updateWindowData, updateWindowTitle } = useWindowManager()
+const onContainerMouseDownCapture = (e: MouseEvent) => {
+  const target = e.target as HTMLElement | null
+  if (target?.closest('.control-btn.close, .control-btn.minimize')) return
+  emit('focus')
+}
+
+const { openWindow, updateWindowData, updateWindowTitle, focusWindow } = useWindowManager()
 
 provide('openWindow', (key: string, data?: any, options?: OpenWindowOptions) => openWindow(key, data, options))
 
@@ -422,6 +429,8 @@ watch(() => props.window?.zIndex, (newZIndex) => {
       ref="containerRef"
       class="window-container"
       :data-window-key="props.window?.key"
+      :data-window-id="props.window?.id"
+      @mousedown.capture="focusWindow(props.window?.id)"
       :class="{
       'maximized': isMaximized,
       'snapped': isSnapped,

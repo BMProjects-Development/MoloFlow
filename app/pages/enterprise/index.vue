@@ -6,6 +6,8 @@ import { useWindowManager } from '~/composables/window/useWindowManager'
 import { readDrag, consumePinnedCallback } from '~/composables/window/useDragPayload'
 import { usePinnedItems } from '~/composables/window/usePinnedItems'
 import { useLogger } from '~/composables/useLogger'
+import { useContextMenu, shouldIgnoreContextMenu } from '~/composables/useContextMenu'
+import { resolveContextMenuItems } from '~/utils/contextMenus'
 import logo from '~~/public/logo.ico'
 import { useAppStore, SESSION_FP_KEY } from '~~/stores/appStore'
 import { useAccessSync } from '~/composables/window/useAccessSync'
@@ -50,8 +52,40 @@ const {
   snapWindow
 } = useWindowManager()
 
+const { open: openContextMenu, close: closeContextMenu } = useContextMenu()
+
 // Фоновая сверка роли/прав с сервером (таймер + возврат фокуса окну)
 useAccessSync()
+
+// Единый обработчик ПКМ: сам определяет, кликнули по рабочему столу или внутри окна
+const onShellContextMenu = (e: MouseEvent) => {
+  // Не перебиваем встроенные контекстные меню (Univer, Monaco, TipTap и др.) и выделенный текст
+  if (shouldIgnoreContextMenu(e) || window.getSelection()?.toString().trim()) {
+    closeContextMenu()
+    return
+  }
+
+  const target = e.target as HTMLElement | null
+  const winEl = target?.closest<HTMLElement>('[data-window-key]')
+
+  const zone = winEl?.dataset.windowKey || 'desktop'
+  const windowId = winEl?.dataset.windowId || null
+
+  const menuItems = resolveContextMenuItems({
+    zone,
+    windowId,
+    openWindowsCount: openWindowsCount.value,
+    openWindow,
+    closeWindow,
+    minimizeWindow,
+    closeAllWindows,
+    openCommandBar,
+  })
+
+  if (menuItems.length) {
+    openContextMenu(e, menuItems)
+  }
+}
 
 /** Закрывает все открытые окна (в т.ч. восстановленные из прошлого сеанса) */
 const closeAllWindows = () => {
@@ -335,7 +369,7 @@ function deleteUser() {
 
 <template>
   <MoloGuard :allowedRoles="['Администратор', 'Управляющий', 'Бухгалтер', 'Программист', 'Сотрудник', 'Наблюдатель', 'Пользователь']">
-    <div class="enterprise-shell">
+    <div class="enterprise-shell" @contextmenu="onShellContextMenu">
       <!-- Чистый архитектурный фон рабочего стола -->
       <div class="desktop-backdrop" aria-hidden="true">
         <div class="ambient-mesh"></div>
@@ -452,6 +486,9 @@ function deleteUser() {
 
         <!-- Глобальный поиск и командная палитра Ctrl+K -->
         <CommandPalette />
+
+        <!-- Глобальное контекстное меню (ПКМ) -->
+        <UIMoloContextMenu />
 
         <!-- Оконный менеджер -->
         <WindowWindowsManager

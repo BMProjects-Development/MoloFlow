@@ -7,6 +7,7 @@ export interface MoloStickerOption {
 
 export const MOLO_STICKER_CATEGORIES = [
   'Разделы',
+  'Форматы и технологии',
   'Интеграции и сеть',
   'Действия и управление',
   'Разработка и БД',
@@ -32,6 +33,17 @@ export const MOLO_STICKERS: MoloStickerOption[] = [
   { name: 'package', label: 'Посылка / Коробка', category: 'Разделы' },
   { name: 'cart', label: 'Корзина / Заказы', category: 'Разделы' },
   { name: 'card', label: 'Карта / Оплата', category: 'Разделы' },
+
+  // ───── Форматы и технологии ─────
+  { name: 'word', label: 'Документ Word (.docx)', category: 'Форматы и технологии' },
+  { name: 'excel', label: 'Таблица Excel (.xlsx)', category: 'Форматы и технологии' },
+  { name: 'forms', label: 'Первичка / Бланк (ТОРГ)', category: 'Форматы и технологии' },
+  { name: 'pdf', label: 'PDF-документ', category: 'Форматы и технологии' },
+  { name: 'image-file', label: 'Файл изображения', category: 'Форматы и технологии' },
+  { name: 'vue', label: 'Vue', category: 'Форматы и технологии' },
+  { name: 'ts', label: 'TypeScript', category: 'Форматы и технологии' },
+  { name: 'js', label: 'JavaScript', category: 'Форматы и технологии' },
+  { name: 'py', label: 'Python', category: 'Форматы и технологии' },
 
   // ───── Интеграции и сеть ─────
   { name: 'discord', label: 'Discord', category: 'Интеграции и сеть' },

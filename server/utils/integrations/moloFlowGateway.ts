@@ -3,12 +3,20 @@ import { createError } from 'h3'
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i
 const SLUG_RE = /^[a-z0-9][a-z0-9_/-]{0,63}$/i
 
+export function getMoloFlowGatewayBaseUrl(): string {
+    return String(process.env.MOLOFLOW_GATEWAY_URL || '').trim().replace(/\/+$/, '')
+}
+
+export function getMoloFlowGatewayPublishKey(): string {
+    return String(process.env.MOLOFLOW_GATEWAY_PUBLISH_KEY || process.env.GATEWAY_PUBLISH_KEY || '').trim()
+}
+
 export function isMoloFlowGatewayConfigured(): boolean {
-    return Boolean(String(process.env.MOLOFLOW_GATEWAY_URL || '').trim())
+    return Boolean(getMoloFlowGatewayBaseUrl())
 }
 
 function gatewayBaseUrl(): string {
-    const raw = String(process.env.MOLOFLOW_GATEWAY_URL || '').trim().replace(/\/+$/, '')
+    const raw = getMoloFlowGatewayBaseUrl()
     if (!raw) {
         throw createError({
             statusCode: 503,

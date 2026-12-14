@@ -3,6 +3,7 @@ import { createError, defineEventHandler, getRouterParam } from 'h3'
 import mongoose from 'mongoose'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
 import { resolveActor, toHttpError } from '~~/server/utils/moloDb/access'
+import { getMoloFlowGatewayBaseUrl, getMoloFlowGatewayPublishKey } from '~~/server/utils/integrations/moloFlowGateway'
 
 export default defineEventHandler(async (event) => {
     try {
@@ -24,11 +25,12 @@ export default defineEventHandler(async (event) => {
             )
         }
 
-        const gatewayUrl = (process.env.MOLOFLOW_GATEWAY_URL || '').trim().replace(/\/+$/, '')
-        const publishKey = (process.env.MOLOFLOW_GATEWAY_PUBLISH_KEY || process.env.GATEWAY_PUBLISH_KEY || '').trim()
+        const gatewayUrl = getMoloFlowGatewayBaseUrl()
+        const publishKey = getMoloFlowGatewayPublishKey()
         if (gatewayUrl && publishKey) {
             await $fetch(`${gatewayUrl}/api/v1/unpublish`, {
                 method: 'POST',
+                timeout: 30_000,
                 headers: { 'x-gateway-publish-key': publishKey },
                 body: { enterpriseId, slug: endpoint.slug, moduleId: String(endpoint.moduleId || '') }
             }).catch(() => {})

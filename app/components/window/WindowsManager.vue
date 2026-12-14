@@ -109,7 +109,7 @@ const restoreWindowWithAnimation = (id: string) => {
         @maximize="emit('maximize', win.id)"
         @snap="(zone) => onWindowSnap(win.id, zone)"
         @snap-preview="(zone) => onSnapPreview(win.id, zone)"
-        @mousedown="emit('focus', win.id)"
+        @focus="emit('focus', win.id)"
         class="draggable-window"
     >
       <template #default="{ refreshKey }">

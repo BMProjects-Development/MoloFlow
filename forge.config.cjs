@@ -77,7 +77,7 @@ module.exports = {
             name: '@electron-forge/publisher-github',
             config: {
                 repository: {
-                    owner: 'MolodecOfficial',
+                    owner: 'BMProjects-Development',
                     name: 'MoloFlow'
                 },
                 prerelease: false,

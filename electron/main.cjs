@@ -14,7 +14,7 @@ let win = null
 let downloadedInstallerPath = null
 
 const FIXED_PORT = 31415
-const GITHUB_REPO = 'MolodecOfficial/MoloFlow'
+const GITHUB_REPO = 'BMProjects-Development/MoloFlow'
 
 // ────────── Squirrel events ──────────
 

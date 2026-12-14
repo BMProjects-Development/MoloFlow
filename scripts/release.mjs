@@ -79,7 +79,7 @@ try {
     // Добавляем описание релиза в созданный релиз на GitHub
     if (process.env.GITHUB_TOKEN && response.releaseNotes) {
         try {
-            const repo = 'MolodecOfficial/MoloFlow'
+            const repo = 'BMProjects-Development/MoloFlow'
             const tag = `v${nextVersion}`
 
             // Получаем созданный релиз по тегу

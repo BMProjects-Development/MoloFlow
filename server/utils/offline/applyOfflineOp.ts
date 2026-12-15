@@ -167,7 +167,7 @@ export async function applyOfflineOp(
 
             const def: any = await tenantModels(enterpriseId).MoloDatabase.findOne({ name: db }).select('collections').lean()
             const colDef = (def?.collections || []).find((c: any) => c.name === col)
-            const payload = { ...body, _idempotent: true }
+            const payload: Record<string, any> = { ...body, _idempotent: true }
 
             if (colDef?.system === 'dynamicModules') {
                 if (actor.kind === 'module') {
@@ -176,6 +176,9 @@ export async function applyOfflineOp(
                 return { success: true, ...(await runModulesOp(event, enterpriseId, payload)) }
             }
             if (colDef?.system === 'plugins' || (db === 'company' && col === 'plugins')) {
+                if (actor.kind === 'module' && ['insert', 'insertMany', 'update', 'delete'].includes(String(payload.op || ''))) {
+                    throw createError({ statusCode: 403, message: 'Серверный код модуля не управляет плагинами предприятия' })
+                }
                 return { success: true, ...(await runPluginsOp(event, enterpriseId, payload)) }
             }
             return { success: true, ...(await runDbOp({ enterpriseId, db, col, actor }, payload)) }
@@ -448,13 +451,8 @@ export async function applyOfflineOp(
 
         case 'plugin:delete': {
             const id = String(op.targetId || '')
-            const { Plugin } = tenantModels(enterpriseId)
-            const existing = await Plugin.findOne({
-                ...(isOid(id) ? { _id: id } : { name: id }),
-                isActive: { $ne: false }
-            })
-            if (!existing) return { success: true, alreadyDeleted: true }
-            await Plugin.findByIdAndUpdate(existing._id, { $set: { isActive: false } })
+            if (!id) return { success: true, alreadyDeleted: true }
+            await runPluginsOp(event, enterpriseId, { op: 'delete', id })
             return { success: true }
         }
 

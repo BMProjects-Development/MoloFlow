@@ -75,41 +75,69 @@ const loadAccess = async () => {
   revoked.value = false
   verifyError.value = null
 
-  // 1. Мгновенно загружаем сохранённое состояние предприятия из localStorage
+  // 1. Загружаем локальное состояние
   appStore.loadEnterpriseFromStorage()
 
-  // 2. Если данные предприятия уже есть в хранилище — пускаем пользователя МГНОВЕННО без задержки!
+  // 2. Если нет сохранённого пользователя — сразу проверяем серверную сессию
+  if (!appStore.currentUser) {
+    loading.value = true
+    step.value = 0
+    const authState = await appStore.verifyUserSession()
+    if (authState === 'unauthorized') {
+      loading.value = false
+      await router.replace('/')
+      return
+    }
+    if (authState === 'offline' && !appStore.currentUser) {
+      verifyError.value = 'Не удалось проверить сессию'
+      loading.value = false
+      return
+    }
+  }
+
+  // 3. Если предприятие уже загружено в хранилище — пускаем быстро, но строго перепроверяем сессию в фоне!
   if (appStore.isEnterpriseLoaded) {
     loading.value = false
 
-    // В фоне проводим сверку актуальных прав (Stale-While-Revalidate)
-    void appStore.refreshAccess().then((result) => {
-      if (result === 'revoked') {
+    void appStore.refreshAccess(true).then((result) => {
+      if (result === 'unauthorized') {
+        void router.replace('/')
+      } else if (result === 'revoked') {
         revoked.value = true
       }
-      // При сетевом таймауте или offline пользователя не блокируем
+      // При сетевом таймауте или offline (503) пользователя не блокируем
     })
     return
   }
 
-  // 3. Если сессии в хранилище нет (первый холодный вход) — проверяем через сервер
+  // 4. Предприятие не выбрано или холодный вход — проверяем серверную сессию
   loading.value = true
   step.value = 1
   attempt.value = 1
   const startedAt = Date.now()
 
   try {
-    let result = await appStore.refreshAccess()
-    while ((result === 'offline' || result === 'unauthorized') && attempt.value < MAX_ATTEMPTS) {
-      await wait(500 * attempt.value)
-      attempt.value++
-      result = await appStore.refreshAccess()
+    const userState = await appStore.verifyUserSession()
+    if (userState === 'unauthorized') {
+      await router.replace('/')
+      return
     }
 
-    if (result === 'revoked') {
-      revoked.value = true
-    } else if (result === 'offline' || result === 'unauthorized') {
-      if (!appStore.isEnterpriseLoaded) {
+    if (appStore.getEnterpriseId()) {
+      let result = await appStore.refreshAccess(true)
+      while (result === 'offline' && attempt.value < MAX_ATTEMPTS) {
+        await wait(500 * attempt.value)
+        attempt.value++
+        result = await appStore.refreshAccess(true)
+      }
+
+      if (result === 'unauthorized') {
+        await router.replace('/')
+        return
+      }
+      if (result === 'revoked') {
+        revoked.value = true
+      } else if (result === 'offline' && !appStore.isEnterpriseLoaded) {
         verifyError.value = appStore.accessError || 'сервер не ответил'
       }
     }

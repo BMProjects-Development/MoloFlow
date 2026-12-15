@@ -88,6 +88,8 @@ function shouldBypassOffline(request: string, pathname: string, options?: any): 
         '/api/system/',
         '/api/users/login',
         '/api/users/2fa-login',
+        '/api/users/me',
+        '/api/users/logout',
         '/api/enterprises/login',
         '/api/npm/',
         '/api/pip/',

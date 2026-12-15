@@ -5,6 +5,7 @@ import { tenantModels } from '~~/server/utils/tenant/tenantDb'
 import { ModuleCatalog } from '~~/server/models/moduleCatalog.model'
 import { Enterprise } from '~~/server/models/enterprise.model'
 import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
+import { requireSessionIdentity } from '~~/server/utils/auth/authIdentity'
 import { PERMISSIONS, ROLE_DEFAULT_PERMISSIONS } from '~/types/permissions'
 
 export const MODULE_FORMATS = ['vue', 'js', 'ts', 'py'] as const
@@ -298,14 +299,20 @@ export const removeModule = async (event: H3Event, enterpriseId: string, moduleI
     return { fileName: doc.fileName }
 }
 
-export const resolvePublicModule = async (event: H3Event, moduleId: string): Promise<string> => {
+export const resolvePublicModule = async (
+    event: H3Event,
+    moduleId: string,
+    opts: { requireEnterpriseMember?: boolean } = {}
+): Promise<string> => {
     if (!isOid(moduleId)) throw bad('Module not found', 404)
+    await requireSessionIdentity(event)
+
     const cat: any = await ModuleCatalog.findById(moduleId).lean()
     if (!cat || cat.isActive === false) throw bad('Module not found or inactive', 404)
 
-    const user: any = event.context.user
-    if (!cat.isPublic && String(user?.enterpriseId ?? '') !== String(cat.enterpriseId)) {
-        throw bad('Access denied', 403)
+    const enterpriseId = String(cat.enterpriseId)
+    if (opts.requireEnterpriseMember || !cat.isPublic) {
+        await checkEnterpriseAccess(event, enterpriseId)
     }
-    return String(cat.enterpriseId)
+    return enterpriseId
 }

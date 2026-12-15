@@ -9,6 +9,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Дефолтная строка подключения подставится, если в среде пусто
     mongodb: process.env.MONGODB_URI || '',
+    jwtSecret: process.env.JWT_SECRET || '',
     moloFlowGatewayUrl: process.env.MOLOFLOW_GATEWAY_URL || '',
     moloFlowGatewayPublishKey: process.env.MOLOFLOW_GATEWAY_PUBLISH_KEY || process.env.GATEWAY_PUBLISH_KEY || '',
     public: {

@@ -1,14 +1,30 @@
 import { defineEventHandler, getRouterParam, setResponseHeader } from 'h3'
 import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
+import { onAnyAccessChange } from '~~/server/utils/auth/accessEvents'
 import { User } from '~~/server/models/user.model'
 import { ROLE_DEFAULT_PERMISSIONS } from '~/types/permissions'
 
 // Поля, которые нельзя отдавать клиенту
-const SENSITIVE_FIELDS = ['keypass', 'keyPass', 'password', 'passwordHash', 'token', 'secret']
+const SENSITIVE_FIELDS = ['keypass', 'keyPass', 'password', 'passwordHash', 'token', 'secret', 'twoFactorSecret']
 
 // Быстрый серверный кэш (TTL 5 секунд) для мгновенного ответа при параллельных запросах
 const ME_CACHE_TTL_MS = 5000
-const meCache = new Map<string, { at: number; data: any }>()
+const g = globalThis as unknown as {
+    __moloMeCache?: Map<string, { at: number; data: any }>
+    __moloMeCacheWired?: boolean
+}
+const meCache = (g.__moloMeCache ??= new Map<string, { at: number; data: any }>())
+
+if (!g.__moloMeCacheWired) {
+    g.__moloMeCacheWired = true
+    onAnyAccessChange((p) => {
+        if (p.enterpriseId === '*' || !p.userId) {
+            meCache.clear()
+        } else {
+            meCache.delete(`${p.enterpriseId}:${p.userId}`)
+        }
+    })
+}
 
 /**
  * GET /api/enterprises/:id/me

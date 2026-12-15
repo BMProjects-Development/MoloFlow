@@ -2,6 +2,7 @@
 // Возвращает файлы активных плагинов для модуля/окна из БД предприятия.
 import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
+import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
 
 export default defineEventHandler(async (event) => {
     const enterpriseId = getRouterParam(event, 'id') || getRouterParam(event, 'enterpriseId')
@@ -10,6 +11,8 @@ export default defineEventHandler(async (event) => {
     if (!enterpriseId || !fileName) {
         throw createError({ statusCode: 400, message: 'ID предприятия или fileName модуля не указан' })
     }
+
+    await checkEnterpriseAccess(event, enterpriseId)
 
     const { Plugin } = tenantModels(enterpriseId)
 

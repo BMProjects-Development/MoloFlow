@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
         if (closed || checking) return
         checking = true
         try {
-            const r = await checkEnterpriseAccess(event, enterpriseId)
+            const r = await checkEnterpriseAccess(event, enterpriseId, { skipCache: true })
             if (r.effectiveRole !== lastRole) {
                 lastRole = r.effectiveRole
                 send('access', { reason, role: r.effectiveRole })

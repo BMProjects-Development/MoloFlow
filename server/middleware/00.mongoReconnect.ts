@@ -3,8 +3,7 @@ import { ensureMongoConnected, isMongoConnected } from '~~/server/utils/db/mongo
 
 const SKIP_PATHS = [
     '/api/system/health',
-    '/api/system/version-check',
-    '/api/embed-proxy'
+    '/api/system/version-check'
 ]
 
 export default defineEventHandler(async (event) => {

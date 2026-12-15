@@ -308,8 +308,12 @@ onMounted(() => {
                   <span v-else>Добавить в штат предприятия</span>
                 </UIMoloButton>
 
-                <!-- Вариант 2: Дать самостоятельную роль Управляющего без добавления в чужую базу -->
-                <div class="global-promote-box" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.1);">
+                <!-- Вариант 2: Дать системную роль (доступно только глобальному администратору платформы) -->
+                <div
+                    v-if="store.currentUser?.role === 'Администратор'"
+                    class="global-promote-box"
+                    style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.1);"
+                >
                   <small style="color: #8c8c9e; display: block; margin-bottom: 6px;">
                     Или назначить системную роль (для управления своими предприятиями):
                   </small>

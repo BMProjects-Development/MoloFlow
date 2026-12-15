@@ -1,8 +1,10 @@
 import { defineEventHandler } from 'h3'
-import { getTenantId } from '~~/server/utils/tenant/tenantContext'
+import { resolveTenantId } from '~~/server/utils/tenant/tenantContext'
 
-export default defineEventHandler((event) => {
-    const tenantId = getTenantId(event)
+export default defineEventHandler(async (event) => {
+    const path = event.path || ''
+    if (!path.startsWith('/api/')) return
+    const tenantId = await resolveTenantId(event)
     if (tenantId) {
         event.context.enterpriseId = tenantId
     }

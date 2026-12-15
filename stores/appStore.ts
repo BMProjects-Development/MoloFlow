@@ -181,7 +181,7 @@ export const useAppStore = defineStore('app', () => {
         }
     }
 
-    const clearSession = () => {
+    const clearSession = (opts: { notifyServer?: boolean } = { notifyServer: true }) => {
         enterpriseId.value = null
         enterpriseData.value = null
         currentUser.value = null
@@ -191,10 +191,34 @@ export const useAppStore = defineStore('app', () => {
         lastSyncAt.value = null
 
         if (import.meta.client) {
+            if (opts.notifyServer !== false) {
+                void fetch('/api/users/logout', { method: 'POST', keepalive: true }).catch(() => {})
+            }
             for (const key of ['user', 'userId', 'token', 'currentEnterprise', 'enterprise_token', 'lastLoginType', SESSION_FP_KEY]) {
                 localStorage.removeItem(key)
             }
             notifyStorageRemoved('enterprise_token')
+        }
+    }
+
+    const verifyUserSession = async (): Promise<'ok' | 'unauthorized' | 'offline'> => {
+        try {
+            const res = await fetch('/api/users/me', { cache: 'no-store' })
+            if (res.ok) {
+                const data: any = await res.json().catch(() => null)
+                if (data?.user?._id) {
+                    setUser(data.user)
+                }
+                accessError.value = null
+                return 'ok'
+            }
+            if (res.status === 401) {
+                clearSession({ notifyServer: false })
+                return 'unauthorized'
+            }
+            return 'offline'
+        } catch {
+            return 'offline'
         }
     }
 
@@ -252,9 +276,12 @@ export const useAppStore = defineStore('app', () => {
                 return 'ok'
             } catch (e: any) {
                 const code = e?.statusCode ?? e?.status ?? e?.response?.status
-                accessError.value = `${code ?? 'нет связи'}: ${e?.data?.statusMessage || e?.statusMessage || e?.message || 'ошибка'}`
+                accessError.value = `${code ?? 'нет связи'}: ${e?.data?.message || e?.data?.statusMessage || e?.statusMessage || e?.message || 'ошибка'}`
                 console.warn('[appStore] Не удалось обновить права:', accessError.value)
-                if (code === 401) return 'unauthorized'
+                if (code === 401) {
+                    clearSession({ notifyServer: false })
+                    return 'unauthorized'
+                }
                 if (code === 403 || code === 404) {
                     clearEnterprise()
                     return 'revoked'
@@ -290,6 +317,7 @@ export const useAppStore = defineStore('app', () => {
         setUser,
         clearEnterprise,
         clearSession,
+        verifyUserSession,
         getEnterpriseId,
         syncRoles,
         refreshAccess

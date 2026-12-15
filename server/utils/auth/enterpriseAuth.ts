@@ -2,21 +2,24 @@ import { H3Event, createError } from 'h3'
 import { Types } from 'mongoose'
 import { Enterprise, type IEnterpriseMember } from '~~/server/models/enterprise.model'
 import { User } from '~~/server/models/user.model'
-import { resolveSessionIdentity } from '~~/server/utils/auth/authIdentity'
+import { requireSessionIdentity } from '~~/server/utils/auth/authIdentity'
 import { ROLE_DEFAULT_PERMISSIONS, type PermissionKey, type UserRole } from '~/types/permissions'
 
 export interface AccessCheckOptions {
     allowedRoles?: Array<IEnterpriseMember['role']>
     requiredPermission?: PermissionKey
+    skipCache?: boolean
 }
 
-interface ResolvedEnterpriseContext {
+export interface ResolvedEnterpriseContext {
     enterprise: any
     currentMember: IEnterpriseMember
     effectiveRole: UserRole
     user: any
     userId: string
 }
+
+const OID_RE = /^[a-f0-9]{24}$/i
 
 export async function checkEnterpriseAccess(
     event: H3Event,
@@ -25,38 +28,45 @@ export async function checkEnterpriseAccess(
 ): Promise<ResolvedEnterpriseContext> {
     let allowedRoles: Array<IEnterpriseMember['role']> | undefined
     let requiredPermission: PermissionKey | undefined
+    let skipCache = false
 
     if (Array.isArray(options)) {
         allowedRoles = options
     } else if (options) {
         allowedRoles = options.allowedRoles
         requiredPermission = options.requiredPermission
+        skipCache = options.skipCache === true
     }
 
     const cacheKey = `_entAccess_${enterpriseId}`
-    let resolved: ResolvedEnterpriseContext | undefined = (event.context as any)?.[cacheKey]
+    let resolved: ResolvedEnterpriseContext | undefined = skipCache ? undefined : (event.context as any)?.[cacheKey]
 
     if (!resolved) {
-        const identity = resolveSessionIdentity(event)
-        if (!identity || !Types.ObjectId.isValid(identity.userId)) {
-            throw createError({ statusCode: 401, statusMessage: 'Требуется авторизация' })
+        const identity = await requireSessionIdentity(event)
+        if (!Types.ObjectId.isValid(identity.userId)) {
+            throw createError({ statusCode: 401, message: 'Требуется авторизация', data: { code: 'SESSION_INVALID' } })
         }
         const userId = identity.userId
 
         if (!enterpriseId || !Types.ObjectId.isValid(enterpriseId)) {
-            throw createError({ statusCode: 400, statusMessage: 'Некорректный ID предприятия' })
+            throw createError({ statusCode: 400, message: 'Некорректный ID предприятия' })
         }
 
         const [enterprise, user] = await Promise.all([
             Enterprise.findById(enterpriseId),
-            User.findById(userId).lean()
+            User.findById(userId).select('_id name phone email role twoFactorEnabled').lean()
         ])
+        if (!user) {
+            throw createError({ statusCode: 401, message: 'Пользователь не найден', data: { code: 'SESSION_INVALID' } })
+        }
         if (!enterprise) {
-            throw createError({ statusCode: 404, statusMessage: 'Предприятие не найдено' })
+            throw createError({ statusCode: 404, message: 'Предприятие не найдено' })
         }
 
         const isCreator = String((enterprise as any).creatorId?._id || (enterprise as any).creatorId || '') === String(userId)
-        const isDirector = enterprise.director && user && enterprise.director === String(user._id)
+        const rawDirector = String((enterprise as any).director || '')
+        const isDirector = OID_RE.test(rawDirector) && rawDirector === String(user._id)
+        const isSystemAdmin = user.role === 'Администратор'
 
         let member = enterprise.members?.find(
             (m: any) => String(m.userId?._id || m.userId) === String(userId)
@@ -78,13 +88,13 @@ export async function checkEnterpriseAccess(
             }
         }
 
-        let memberRole: UserRole = (member?.role as UserRole) || 'Сотрудник'
-        if (isCreator || isDirector || user?.role === 'Администратор') {
-            memberRole = 'Администратор'
+        if (!member && !isCreator && !isDirector && !isSystemAdmin) {
+            throw createError({ statusCode: 403, message: 'У вас нет доступа к данному предприятию' })
         }
 
-        if (!member && !isCreator && !isDirector && user?.role !== 'Администратор') {
-            throw createError({ statusCode: 403, statusMessage: 'У вас нет доступа к данному предприятию' })
+        let memberRole: UserRole = (member?.role as UserRole) || 'Сотрудник'
+        if (isCreator || isDirector || isSystemAdmin) {
+            memberRole = 'Администратор'
         }
 
         const currentMember: IEnterpriseMember = member || {
@@ -103,14 +113,14 @@ export async function checkEnterpriseAccess(
         if (requiredPermission && !userPermissions.includes(requiredPermission)) {
             throw createError({
                 statusCode: 403,
-                statusMessage: `Недостаточно прав для выполнения действия. Требуется разрешение: ${requiredPermission}`
+                message: `Недостаточно прав для выполнения действия. Требуется разрешение: ${requiredPermission}`
             })
         }
 
         if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(resolved.effectiveRole as any)) {
             throw createError({
                 statusCode: 403,
-                statusMessage: `Недостаточно прав. Требуется роль: ${allowedRoles.join(', ')}`
+                message: `Недостаточно прав. Требуется роль: ${allowedRoles.join(', ')}`
             })
         }
     }

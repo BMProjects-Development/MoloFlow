@@ -1,44 +1,66 @@
+// server/api/enterprises/[id]/members.ts
+// Управление участниками предприятия с проверкой checkEnterpriseAccess,
+// белым списком ролей, защитой от повышения привилегий и без перезаписи глобальной роли User.role.
 import { defineEventHandler, getRouterParam, readBody, getQuery, createError } from 'h3'
-import mongoose from 'mongoose'
+import mongoose, { Types } from 'mongoose'
 import { Enterprise } from '~~/server/models/enterprise.model'
 import { User } from '~~/server/models/user.model'
+import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
 import { publishAccessChange } from '~~/server/utils/auth/accessEvents'
+import { escapeRegex } from '~~/server/utils/moloDb/query'
+import { PERMISSIONS, ROLE_DEFAULT_PERMISSIONS, type UserRole } from '~/types/permissions'
 
-function buildEnterpriseQuery(id: string) {
-    const orList: any[] = [{ _id: id }]
-    if (mongoose.Types.ObjectId.isValid(id)) {
-        orList.push({ _id: new mongoose.Types.ObjectId(id) })
+const VALID_ROLES = Object.keys(ROLE_DEFAULT_PERMISSIONS) as UserRole[]
+
+async function resolveEnterpriseId(rawId: string): Promise<string> {
+    const clean = String(rawId || '').trim()
+    if (!clean) {
+        throw createError({ statusCode: 400, message: 'Не передан ID предприятия' })
     }
-    if (!isNaN(Number(id))) {
-        orList.push({ inn: Number(id) })
+    if (Types.ObjectId.isValid(clean)) {
+        return clean
     }
-    return { $or: orList }
+    // Поддержка поиска по ИНН, если передан ИНН — с последующей обязательной проверкой прав по _id
+    const ent: any = await Enterprise.findOne({ inn: clean }).select('_id').lean()
+    if (!ent) {
+        throw createError({ statusCode: 404, message: 'Предприятие не найдено' })
+    }
+    return String(ent._id)
 }
 
 export default defineEventHandler(async (event) => {
-    const enterpriseId = getRouterParam(event, 'id')
-    const method = event.node.req.method
+    const rawId = getRouterParam(event, 'id')
+    const method = (event.node.req.method || 'GET').toUpperCase()
 
-    if (!enterpriseId) {
-        throw createError({ statusCode: 400, statusMessage: 'Не передан ID предприятия' })
+    if (!rawId) {
+        throw createError({ statusCode: 400, message: 'Не передан ID предприятия' })
     }
 
-    const entFilter = buildEnterpriseQuery(enterpriseId)
+    const enterpriseId = await resolveEnterpriseId(rawId)
 
-    // GET: поиск пользователей или выдача текущего списка
+    // GET: поиск пользователей для выдачи доступа или список текущих участников
     if (method === 'GET') {
         const query = getQuery(event)
-        const search = query.search ? String(query.search).trim() : ''
+        const search = query.search ? String(query.search).trim().slice(0, 100) : ''
 
-        // Поиск незанятых юзеров по строке
+        // Поиск пользователей системы разрешён только тем, кто имеет право ACCESS_MANAGE в этом предприятии
         if (search) {
-            const cleanPhone = search.replace(/\D/g, '')
-            const users = await User.find({
-                $or: [
-                    { name: { $regex: search, $options: 'i' } },
-                    ...(cleanPhone ? [{ phone: { $regex: cleanPhone } }] : [])
-                ]
+            await checkEnterpriseAccess(event, enterpriseId, {
+                requiredPermission: PERMISSIONS.ACCESS_MANAGE
             })
+
+            if (search.length < 2) {
+                return { users: [] }
+            }
+
+            const escapedSearch = escapeRegex(search)
+            const cleanPhone = search.replace(/\D/g, '')
+            const orConds: any[] = [{ name: { $regex: escapedSearch, $options: 'i' } }]
+            if (cleanPhone.length >= 2) {
+                orConds.push({ phone: { $regex: escapeRegex(cleanPhone) } })
+            }
+
+            const users = await User.find({ $or: orConds })
                 .select('_id name phone role')
                 .limit(15)
                 .lean()
@@ -53,11 +75,8 @@ export default defineEventHandler(async (event) => {
             }
         }
 
-        // Загрузка участников предприятия
-        const enterprise: any = await Enterprise.findOne(entFilter).lean()
-        if (!enterprise) {
-            throw createError({ statusCode: 404, statusMessage: 'Предприятие не найдено' })
-        }
+        // Список участников доступен любому авторизованному участнику данного предприятия
+        const { enterprise } = await checkEnterpriseAccess(event, enterpriseId)
 
         const memberList = enterprise.members || []
         if (memberList.length === 0) {
@@ -67,7 +86,6 @@ export default defineEventHandler(async (event) => {
             }
         }
 
-        // Собираем всех пользователей вручную без уязвимостей populate
         const userIds = memberList.map((m: any) => m.userId)
         const users = await User.find({ _id: { $in: userIds } }).select('_id name phone role').lean()
         const usersMap = new Map(users.map((u: any) => [String(u._id), u]))
@@ -79,7 +97,7 @@ export default defineEventHandler(async (event) => {
                 userId: uStr,
                 name: uData?.name || 'Пользователь',
                 phone: uData?.phone || '—',
-                role: m.role || uData?.role || 'Сотрудник',
+                role: m.role || 'Сотрудник',
                 joinedAt: m.joinedAt
             }
         })
@@ -90,26 +108,58 @@ export default defineEventHandler(async (event) => {
         }
     }
 
-    // POST: добавление сотрудника в предприятие
+    // POST: добавление сотрудника или смена его роли внутри предприятия
     if (method === 'POST') {
-        const body = await readBody(event)
-        const { userId, role } = body
+        const { enterprise, effectiveRole, userId: callerId } = await checkEnterpriseAccess(event, enterpriseId, {
+            requiredPermission: PERMISSIONS.ACCESS_MANAGE
+        })
 
-        if (!userId) {
-            throw createError({ statusCode: 400, statusMessage: 'Не передан userId' })
+        const body = (await readBody(event)) || {}
+        const targetUserId = typeof body.userId === 'string' ? body.userId.trim() : ''
+        const targetRole = (typeof body.role === 'string' ? body.role.trim() : 'Сотрудник') as UserRole
+
+        if (!targetUserId || !Types.ObjectId.isValid(targetUserId)) {
+            throw createError({ statusCode: 400, message: 'Передан некорректный userId' })
+        }
+        if (!VALID_ROLES.includes(targetRole)) {
+            throw createError({ statusCode: 400, message: `Недопустимая роль. Доступно: ${VALID_ROLES.join(', ')}` })
         }
 
-        const enterprise = await Enterprise.findOne(entFilter)
-        if (!enterprise) {
-            throw createError({ statusCode: 404, statusMessage: 'Предприятие не найдено' })
+        const targetUserExists = await User.exists({ _id: targetUserId })
+        if (!targetUserExists) {
+            throw createError({ statusCode: 404, message: 'Пользователь не найден' })
         }
 
-        const targetRole = role || 'Сотрудник'
-        const targetUserId = String(userId)
-
+        const creatorId = String((enterprise as any).creatorId?._id || (enterprise as any).creatorId || '')
         const memberIndex = enterprise.members.findIndex(
-            (m: any) => String(m.userId) === targetUserId
+            (m: any) => String(m.userId?._id || m.userId) === targetUserId
         )
+        const existingRole = memberIndex > -1 ? String(enterprise.members[memberIndex].role || '') : ''
+
+        // Защита от повышения привилегий: только Администратор может назначать или изменять роль Администратора
+        if (effectiveRole !== 'Администратор') {
+            if (targetRole === 'Администратор') {
+                throw createError({ statusCode: 403, message: 'Роль «Администратор» может назначать только администратор' })
+            }
+            if (existingRole === 'Администратор' || (creatorId && targetUserId === creatorId)) {
+                throw createError({ statusCode: 403, message: 'Недостаточно прав для изменения роли администратора' })
+            }
+        }
+
+        // Создателя предприятия нельзя понизить в правах
+        if (creatorId && targetUserId === creatorId && targetRole !== 'Администратор') {
+            throw createError({ statusCode: 403, message: 'Нельзя понизить роль создателя предприятия' })
+        }
+
+        // Нельзя случайно лишить предприятие единственного администратора
+        if (existingRole === 'Администратор' && targetRole !== 'Администратор' && targetUserId === callerId) {
+            const otherAdmins = enterprise.members.filter(
+                (m: any) => String(m.userId?._id || m.userId) !== targetUserId && m.role === 'Администратор'
+            )
+            if (otherAdmins.length === 0) {
+                throw createError({ statusCode: 409, message: 'Нельзя снять роль последнего администратора предприятия' })
+            }
+        }
 
         if (memberIndex > -1) {
             enterprise.members[memberIndex].role = targetRole
@@ -121,34 +171,60 @@ export default defineEventHandler(async (event) => {
             })
         }
 
-        // Обновляем также глобальную роль пользователя в базе
-        await User.findByIdAndUpdate(targetUserId, { $set: { role: targetRole } })
+        // Глобальную роль User.role НЕ трогаем — роли предприятия строго изолированы внутри этого предприятия!
         await enterprise.save()
 
-        // Мгновенно сообщаем сессии этого пользователя, что его роль изменилась
         publishAccessChange(String(enterprise._id), targetUserId)
 
-        return { success: true, message: 'Сотрудник успешно добавлен' }
+        return { success: true, message: memberIndex > -1 ? 'Роль сотрудника обновлена' : 'Сотрудник успешно добавлен' }
     }
 
-    // DELETE: удаление доступа
+    // DELETE: отзыв доступа сотрудника к предприятию
     if (method === 'DELETE') {
-        const body = await readBody(event)
-        const { userId } = body
+        const { enterprise, effectiveRole } = await checkEnterpriseAccess(event, enterpriseId, {
+            requiredPermission: PERMISSIONS.ACCESS_MANAGE
+        })
 
-        const enterprise = await Enterprise.findOne(entFilter)
-        if (!enterprise) {
-            throw createError({ statusCode: 404, statusMessage: 'Предприятие не найдено' })
+        const body = (await readBody(event)) || {}
+        const targetUserId = typeof body.userId === 'string' ? body.userId.trim() : ''
+
+        if (!targetUserId || !Types.ObjectId.isValid(targetUserId)) {
+            throw createError({ statusCode: 400, message: 'Передан некорректный userId' })
+        }
+
+        const creatorId = String((enterprise as any).creatorId?._id || (enterprise as any).creatorId || '')
+        if (creatorId && targetUserId === creatorId) {
+            throw createError({ statusCode: 403, message: 'Нельзя отозвать доступ у создателя предприятия' })
+        }
+
+        const existing = enterprise.members.find((m: any) => String(m.userId?._id || m.userId) === targetUserId)
+        if (!existing) {
+            throw createError({ statusCode: 404, message: 'Участник не найден в предприятии' })
+        }
+
+        if (existing.role === 'Администратор' && effectiveRole !== 'Администратор') {
+            throw createError({ statusCode: 403, message: 'Отозвать доступ у администратора может только администратор' })
+        }
+
+        if (existing.role === 'Администратор') {
+            const otherAdmins = enterprise.members.filter(
+                (m: any) => String(m.userId?._id || m.userId) !== targetUserId && m.role === 'Администратор'
+            )
+            if (otherAdmins.length === 0) {
+                throw createError({ statusCode: 409, message: 'Нельзя удалить последнего администратора предприятия' })
+            }
         }
 
         enterprise.members = enterprise.members.filter(
-            (m: any) => String(m.userId) !== String(userId)
+            (m: any) => String(m.userId?._id || m.userId) !== targetUserId
         )
 
         await enterprise.save()
 
-        publishAccessChange(String(enterprise._id), String(userId))
+        publishAccessChange(String(enterprise._id), targetUserId)
 
         return { success: true, message: 'Доступ сотрудника отозван' }
     }
+
+    throw createError({ statusCode: 405, message: `Метод ${method} не поддерживается` })
 })

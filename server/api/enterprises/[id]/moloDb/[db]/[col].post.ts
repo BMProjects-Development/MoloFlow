@@ -29,6 +29,9 @@ export default defineEventHandler(async (event) => {
         }
 
         if (colDef?.system === 'plugins' || (db === 'company' && col === 'plugins')) {
+            if (actor.kind === 'module' && ['insert', 'insertMany', 'update', 'delete'].includes(String(body.op || ''))) {
+                throw createError({ statusCode: 403, message: 'Серверный код модуля не управляет плагинами предприятия' })
+            }
             return { success: true, ...(await runPluginsOp(event, enterpriseId, body)) }
         }
 

@@ -201,11 +201,21 @@ export async function executePythonInSandbox(params: {
         const logs: string[] = []
         let stdoutBuf = ''
 
+        const SAFE_OS_ENV_KEYS = [
+            'PATH', 'Path', 'PATHEXT', 'SYSTEMROOT', 'SystemRoot', 'WINDIR', 'COMSPEC',
+            'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'TZ',
+            'SSL_CERT_FILE', 'SSL_CERT_DIR'
+        ]
+        const safeOsEnv: Record<string, string> = {}
+        for (const k of SAFE_OS_ENV_KEYS) {
+            if (process.env[k] !== undefined) safeOsEnv[k] = String(process.env[k])
+        }
+
         const moduleEnv = extractModuleEnv(mod.files)
         const child = spawn(pyBin, ['-u', path.join(workDir, '_molo_runner.py')], {
             cwd: workDir,
             env: {
-                ...process.env,
+                ...safeOsEnv,
                 ...moduleEnv,
                 PYTHONIOENCODING: 'utf-8',
                 PYTHONUNBUFFERED: '1',

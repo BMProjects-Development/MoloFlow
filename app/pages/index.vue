@@ -27,6 +27,7 @@ const checkingAuth = ref(true)
 
 const step = ref<'login' | 'setup-2fa' | 'verify-2fa'>('login')
 const userId = ref('')
+const preAuthToken = ref('')
 const verificationCode = ref('')
 const twoFactorSecret = ref('')
 const twoFactorQR = ref('')
@@ -91,6 +92,9 @@ onUnmounted(() => {
 
 function backToLogin() {
   step.value = 'login'
+  preAuthToken.value = ''
+  twoFactorSecret.value = ''
+  twoFactorQR.value = ''
   verificationCode.value = ''
   statusMessage.value = ''
   isFirstTime.value = false
@@ -122,6 +126,7 @@ async function loginUser() {
 
     if (response.ok) {
       userId.value = String(data.userId)
+      preAuthToken.value = String(data.preAuthToken || '')
       isFirstTime.value = Boolean(data.isFirstTime)
 
       if (data.isFirstTime) {
@@ -161,10 +166,9 @@ async function verify2FA() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        userId: userId.value,
+        preAuthToken: preAuthToken.value,
         token: cleanCode,
-        loginType: selected.value,
-        isFirstTime: isFirstTime.value
+        loginType: selected.value
       })
     })
 
@@ -201,20 +205,35 @@ async function verify2FA() {
   }
 }
 
-function getUser() {
+async function getUser() {
   checkingAuth.value = true
 
   const hasUser = appStore.loadUserFromStorage()
   const lastLoginType = import.meta.client ? localStorage.getItem('lastLoginType') : null
 
-  if (hasUser && appStore.currentUser && lastLoginType) {
+  if (!hasUser || !appStore.currentUser || !lastLoginType) {
+    storageName.value = ''
+    checkingAuth.value = false
+    return
+  }
+
+  // Обязательно проверяем реальную серверную сессию (cookie molo_session + user_sessions),
+  // а не доверяем слепо localStorage!
+  const sessionState = await appStore.verifyUserSession()
+  if (sessionState === 'unauthorized') {
+    storageName.value = ''
+    checkingAuth.value = false
+    return
+  }
+
+  if (appStore.currentUser) {
     storageName.value = appStore.currentUser.name
     setTimeout(() => {
       const dest = lastLoginType === 'Бухгалтерия' ? '/accountancy' :
           lastLoginType === 'Склад' ? '/storage' :
               lastLoginType === 'Предприятие' ? '/enterprise' : '/'
       router.push(dest)
-    }, 1000)
+    }, 600)
   } else {
     storageName.value = ''
     checkingAuth.value = false
@@ -892,66 +911,6 @@ option {
   border-radius: 50%;
   background: #38bdf8;
   opacity: 0.6;
-}
-
-/* ── Всплывающий тост об обновлении ── */
-.version-update-toast {
-  position: fixed;
-  right: 20px;
-  bottom: 42px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  background: rgba(18, 20, 29, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  backdrop-filter: blur(24px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
-  cursor: pointer;
-  z-index: 999;
-  max-width: 380px;
-}
-
-.toast-badge {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  padding: 3px 6px;
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-
-.toast-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-}
-
-.toast-text strong {
-  color: #ffffff;
-  font-size: 13px;
-}
-
-.toast-text span {
-  color: rgba(255, 255, 255, 0.7);
-  line-height: 1.3;
-}
-
-.toast-close {
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 12px;
-  margin-left: 6px;
-  flex-shrink: 0;
-}
-
-.toast-close:hover {
-  color: #ffffff;
 }
 
 .notice-fade-enter-active,

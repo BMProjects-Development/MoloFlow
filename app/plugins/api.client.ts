@@ -15,9 +15,9 @@ export default defineNuxtPlugin(() => {
         } catch {}
 
         try {
-            const token = localStorage.getItem('enterprise_token') || localStorage.getItem('token')
+            const token = localStorage.getItem('enterprise_token')
             if (token && token.includes('.')) {
-                const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+                const payload = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')))
                 if (payload?.enterpriseId) return String(payload.enterpriseId).trim()
             }
         } catch {}
@@ -25,20 +25,17 @@ export default defineNuxtPlugin(() => {
         return ''
     }
 
-    function resolveClientUser(): { token: string; userId: string } {
-        if (typeof window === 'undefined') return { token: '', userId: '' }
-        let token = localStorage.getItem('enterprise_token') || localStorage.getItem('token') || ''
-        let userId = ''
-        try {
-            const rawUser = localStorage.getItem('user')
-            if (rawUser) {
-                const parsed = JSON.parse(rawUser)
-                userId = String(parsed._id || parsed.id || '')
-                if (!token && parsed.token) token = parsed.token
-            }
-        } catch {}
-        return { token, userId }
+    function resolveClientTokens(): { userToken: string; enterpriseToken: string } {
+        if (typeof window === 'undefined') return { userToken: '', enterpriseToken: '' }
+        const enterpriseToken = localStorage.getItem('enterprise_token') || ''
+        const userToken = localStorage.getItem('token') || ''
+        return {
+            userToken: userToken.includes('.') ? userToken : '',
+            enterpriseToken: enterpriseToken.includes('.') ? enterpriseToken : ''
+        }
     }
+
+    let redirectingToLogin = false
 
     const baseFetch = ofetch.create({
         onRequest({ options }) {
@@ -57,16 +54,33 @@ export default defineNuxtPlugin(() => {
                 headers['x-enterprise-id'] = entId
             }
 
-            const { token, userId } = resolveClientUser()
-            if (token) {
-                if (!headers['authorization']) headers['authorization'] = `Bearer ${token}`
-                if (!headers['x-enterprise-token']) headers['x-enterprise-token'] = token
+            const { userToken, enterpriseToken } = resolveClientTokens()
+            if (userToken && !headers['authorization']) {
+                headers['authorization'] = `Bearer ${userToken}`
             }
-            if (userId && !headers['x-user-id']) {
-                headers['x-user-id'] = userId
+            if (enterpriseToken && !headers['x-enterprise-token']) {
+                headers['x-enterprise-token'] = enterpriseToken
             }
 
             options.headers = headers
+        },
+        onResponseError({ request, response }) {
+            if (typeof window === 'undefined') return
+            if (response.status !== 401) return
+
+            const url = String(request || '')
+            const code = (response._data as any)?.data?.code
+            if (code !== 'SESSION_INVALID') return
+            if (url.includes('/api/users/login') || url.includes('/api/users/2fa-login')) return
+
+            for (const key of ['user', 'userId', 'token', 'currentEnterprise', 'enterprise_token', 'lastLoginType', 'molo_session_fp']) {
+                localStorage.removeItem(key)
+            }
+            const path = window.location.pathname
+            if (!redirectingToLogin && path !== '/' && path !== '/register') {
+                redirectingToLogin = true
+                window.location.replace('/')
+            }
         }
     })
 

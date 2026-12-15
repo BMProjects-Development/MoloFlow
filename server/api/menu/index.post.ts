@@ -1,22 +1,25 @@
 // server/api/menu/index.post.ts
 // Добавление групп и элементов меню строго внутри базы данных предприятия (molo_ent_<id>).
+// Требует роль Администратора или Управляющего данного предприятия.
 import { defineEventHandler, readBody, getQuery, getHeader, createError } from 'h3'
 import { Types } from 'mongoose'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
+import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
 
 export default defineEventHandler(async (event) => {
     const body = (await readBody(event)) || {}
     const query = getQuery(event)
     const enterpriseId = String(body.enterpriseId || query.enterpriseId || getHeader(event, 'x-enterprise-id') || '').trim()
 
-    if (!enterpriseId) {
-        throw createError({ statusCode: 400, message: 'enterpriseId обязателен для управления меню предприятия' })
+    if (!enterpriseId || !Types.ObjectId.isValid(enterpriseId)) {
+        throw createError({ statusCode: 400, message: 'Некорректный enterpriseId для управления меню предприятия' })
     }
+
+    await checkEnterpriseAccess(event, enterpriseId, ['Администратор', 'Управляющий'])
 
     const { Menu } = tenantModels(enterpriseId)
     const { action, groupId, ...data } = body
 
-    // Создание новой группы меню
     if (action === 'createGroup') {
         const placeName = String(data.placeName || data.id || `group_${Date.now()}`).trim()
         const newGroup = await Menu.create({
@@ -34,7 +37,6 @@ export default defineEventHandler(async (event) => {
         return newGroup
     }
 
-    // Добавление пункта в существующую группу меню
     if (action === 'addItem') {
         const groupQuery = Types.ObjectId.isValid(String(groupId))
             ? { $or: [{ _id: new Types.ObjectId(String(groupId)) }, { id: String(groupId) }, { placeName: String(groupId) }] }
@@ -58,7 +60,6 @@ export default defineEventHandler(async (event) => {
             items: []
         }
 
-        // Если есть parentId, добавляем во вложенный пункт
         if (data.parentId) {
             const addToParent = (items: any[]): any[] => {
                 return items.map((item) => {

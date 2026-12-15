@@ -1,8 +1,24 @@
-import { H3Event, createError, getHeader, getQuery, getRouterParam, readBody } from 'h3'
+import { H3Event, createError, getHeader, getQuery, getRouterParam } from 'h3'
 import jwt from 'jsonwebtoken'
-import { getJwtSecret } from '~~/server/utils/auth/sessionToken'
+import { getCachedSigningKeySync, verifyEnterpriseToken } from '~~/server/utils/auth/sessionToken'
 
 const OID_RE = /^[a-f0-9]{24}$/i
+
+function extractEnterpriseIdFromRawTokenSync(token: string): string | null {
+    const key = getCachedSigningKeySync('enterprise')
+    if (!key) return null
+    try {
+        const decoded: any = jwt.verify(token, key, {
+            algorithms: ['HS256'],
+            issuer: 'moloflow',
+            audience: 'moloflow-api'
+        })
+        const entId = decoded?.type === 'enterprise' ? (decoded?.enterpriseId || decoded?.tenantId) : null
+        return entId && OID_RE.test(String(entId)) ? String(entId) : null
+    } catch {
+        return null
+    }
+}
 
 export function getTenantId(event: H3Event): string | null {
     // 1. Из контекста h3 (установленного middleware)
@@ -24,17 +40,14 @@ export function getTenantId(event: H3Event): string | null {
         return headerId
     }
 
-    // 4. Из токенов (x-enterprise-token или Authorization Bearer)
-    const token = (getHeader(event, 'x-enterprise-token') || getHeader(event, 'authorization'))?.replace(/^Bearer\s+/i, '').trim()
+    // 4. Из токена предприятия (x-enterprise-token)
+    const token = getHeader(event, 'x-enterprise-token')?.replace(/^Bearer\s+/i, '').trim()
     if (token) {
-        try {
-            const decoded: any = jwt.verify(token, getJwtSecret())
-            const entId = decoded?.enterpriseId || decoded?.tenantId
-            if (entId && OID_RE.test(entId)) {
-                event.context.enterpriseId = entId
-                return entId
-            }
-        } catch {}
+        const entId = extractEnterpriseIdFromRawTokenSync(token)
+        if (entId) {
+            event.context.enterpriseId = entId
+            return entId
+        }
     }
 
     // 5. Из query (?enterpriseId=...)
@@ -48,12 +61,27 @@ export function getTenantId(event: H3Event): string | null {
     return null
 }
 
+/** Асинхронный вариант для middleware: при наличии x-enterprise-token верифицирует его через системный ключ. */
+export async function resolveTenantId(event: H3Event): Promise<string | null> {
+    const syncId = getTenantId(event)
+    if (syncId) return syncId
+
+    const token = getHeader(event, 'x-enterprise-token')?.replace(/^Bearer\s+/i, '').trim()
+    if (token) {
+        const verified = await verifyEnterpriseToken(token)
+        if (verified?.enterpriseId) {
+            event.context.enterpriseId = verified.enterpriseId
+            return verified.enterpriseId
+        }
+    }
+    return null
+}
+
 export function requireTenantId(event: H3Event): string {
     const id = getTenantId(event)
     if (!id) {
         throw createError({
             statusCode: 400,
-            statusMessage: 'Bad Request',
             message: 'Не указан enterpriseId предприятия (контекст предприятия не найден)'
         })
     }

@@ -31,3 +31,8 @@ export function onAccessChange(enterpriseId: string, userId: string, cb: () => v
     bus.on('access', handler)
     return () => bus.off('access', handler)
 }
+
+export function onAnyAccessChange(cb: (p: { enterpriseId: string; userId: string | null }) => void) {
+    bus.on('access', cb)
+    return () => bus.off('access', cb)
+}

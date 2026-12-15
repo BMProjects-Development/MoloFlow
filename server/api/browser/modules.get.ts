@@ -1,8 +1,10 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { ModuleCatalog } from '~~/server/models/moduleCatalog.model'
 import { refreshModuleCatalog } from '~~/server/utils/modules/modules'
+import { requireSessionIdentity } from '~~/server/utils/auth/authIdentity'
 
 export default defineEventHandler(async (event) => {
+    await requireSessionIdentity(event)
     const query = getQuery(event)
     const search = String(query.search || '').trim().slice(0, 100)
     const format = String(query.format || '').trim()

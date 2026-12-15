@@ -2,8 +2,10 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { ModuleCatalog } from '~~/server/models/moduleCatalog.model'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
 import { isOid, refreshModuleCatalog } from '~~/server/utils/modules/modules'
+import { requireSessionIdentity } from '~~/server/utils/auth/authIdentity'
 
 export default defineEventHandler(async (event) => {
+    await requireSessionIdentity(event)
     const id = getRouterParam(event, 'id')
     if (!id || !isOid(id)) throw createError({ statusCode: 400, message: 'Некорректный ID модуля' })
 

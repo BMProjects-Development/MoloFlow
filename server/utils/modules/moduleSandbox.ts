@@ -258,6 +258,34 @@ export class ModuleSandbox {
         const modRequire = depsDir ? createRequire(path.join(depsDir, 'package.json')) : null
         const localCache = new Map<string, any>()
 
+        // Изолированный V8-контекст с запретом eval/new Function (блокирует побег через constructor.constructor)
+        const vmContext = vm.createContext(
+            {
+                console: sandboxConsole,
+                URL,
+                URLSearchParams,
+                TextEncoder,
+                TextDecoder,
+                AbortController,
+                AbortSignal,
+                atob,
+                btoa,
+                structuredClone,
+                setTimeout,
+                clearTimeout,
+                setInterval,
+                clearInterval,
+                queueMicrotask,
+                fetch,
+                Buffer
+            },
+            {
+                name: `molo_module_${this.moduleId}`,
+                codeGeneration: { strings: false, wasm: false }
+            }
+        )
+        const VM_SYNC_TIMEOUT_MS = 15_000
+
         const buildRequire = (currentFile: string) => {
             const req = (mod: string): any => {
                 const rawMod = String(mod || '').trim()
@@ -278,13 +306,15 @@ export class ModuleSandbox {
                     const subMod: { exports: Record<string, any> } = { exports: {} }
                     localCache.set(subKey, subMod)
                     const subCode = transformEsmToSandboxCjs(String(sub.code || ''))
-                    const subFn = new vm.Script(`(function(exports, require, module, process, dotenv, env, db, useMoloDb, console, fetch, Buffer) {\n${subCode}\n})`).runInThisContext()
+                    const subFn = new vm.Script(
+                        `(function(exports, require, module, process, dotenv, env, db, useMoloDb, console, fetch, Buffer) {\n${subCode}\n})`
+                    ).runInContext(vmContext, { timeout: VM_SYNC_TIMEOUT_MS })
                     subFn(subMod.exports, buildRequire(subKey), subMod, sandboxProcess, dotenvStub, { ...moduleEnv }, db, useMoloDb, sandboxConsole, fetch, Buffer)
                     return subMod.exports
                 }
 
                 const cleanMod = rawMod.replace(/^node:/, '')
-                if (BLOCKED_MODULES.has(cleanMod) || rawMod.startsWith('/')) {
+                if (BLOCKED_MODULES.has(cleanMod) || rawMod.startsWith('/') || rawMod.includes('..') || /^[a-zA-Z]:/.test(rawMod)) {
                     throw new Error(`Module ${rawMod} is not allowed in sandbox`)
                 }
                 if (ALLOWED_NODE_BUILTINS.has(cleanMod)) {
@@ -297,7 +327,7 @@ export class ModuleSandbox {
                         if (err?.code !== 'MODULE_NOT_FOUND') throw err
                     }
                 }
-                return hostRequire(rawMod)
+                throw new Error(`Пакет "${rawMod}" не найден в зависимостях модуля. Добавьте его в зависимости модуля.`)
             }
             return req
         }
@@ -327,7 +357,7 @@ export class ModuleSandbox {
 
         try {
             const script = new vm.Script(wrappedCode)
-            const func = script.runInThisContext()
+            const func = script.runInContext(vmContext, { timeout: VM_SYNC_TIMEOUT_MS })
 
             let result = await func(
                 exportsObj,

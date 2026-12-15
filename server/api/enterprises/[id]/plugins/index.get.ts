@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { tenantModels } from '~~/server/utils/tenant/tenantDb'
 import { ensureCompanyDb } from '~~/server/utils/tenant/enterpriseDb'
+import { checkEnterpriseAccess } from '~~/server/utils/auth/enterpriseAuth'
 
 export default defineEventHandler(async (event) => {
     const enterpriseId = getRouterParam(event, 'id') || getRouterParam(event, 'enterpriseId')
@@ -8,6 +9,7 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 400, message: 'ID предприятия не указан' })
     }
 
+    await checkEnterpriseAccess(event, enterpriseId)
     await ensureCompanyDb(enterpriseId)
 
     const query = getQuery(event)

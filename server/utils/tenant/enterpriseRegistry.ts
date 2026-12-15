@@ -41,6 +41,7 @@ export const createEnterprise = async (input: Record<string, any>, creatorUserId
         enterpriseName: profile.enterpriseName,
         inn: profile.inn,
         keypass: await bcrypt.hash(keypass, 10),
+        ...(creatorUserId ? { creatorId: creatorUserId } : {}),
         status: 'provisioning',
         members
     })

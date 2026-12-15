@@ -55,14 +55,21 @@ export function resolveUserName(): string | null {
     return null
 }
 
-export function buildAuthHeaders(storeUserId?: string | null): Record<string, string> {
+/**
+ * Собирает клиентские заголовки контекста.
+ * Личность пользователя подтверждается httpOnly-cookie molo_session (не сырым userId).
+ */
+export function buildAuthHeaders(_storeUserId?: string | null): Record<string, string> {
     const headers: Record<string, string> = {}
-    const token = resolveAuthToken() || resolveUserId(storeUserId)
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-        headers['x-enterprise-token'] = token
+    if (!isClient || typeof localStorage === 'undefined') return headers
+
+    const enterpriseToken = localStorage.getItem('enterprise_token')
+    if (enterpriseToken && enterpriseToken.includes('.')) {
+        headers['x-enterprise-token'] = enterpriseToken
     }
-    const userId = resolveUserId(storeUserId)
-    if (userId) headers['x-user-id'] = userId
+    const userToken = localStorage.getItem('token')
+    if (userToken && userToken.includes('.')) {
+        headers['Authorization'] = `Bearer ${userToken}`
+    }
     return headers
 }

@@ -1,5 +1,6 @@
 // server/utils/modules/npmDeps.ts
 // Изолированная установка и кэширование npm-зависимостей для JS/TS-модулей.
+// С защитой от вредоносных пакетов/URL и блокировкой lifecycle-скриптов (--ignore-scripts).
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -9,15 +10,28 @@ import path from 'node:path'
 const installedHashes = new Map<string, string>()
 const inflight = new Map<string, Promise<string | null>>()
 
+const SAFE_PKG_NAME_RE = /^(@[a-z0-9][a-z0-9-._~]{0,60}\/)?[a-z0-9][a-z0-9-._~]{0,100}$/
+const SAFE_VERSION_RE = /^(latest|\*|[~^]?v?\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?|>=?\d+(?:\.\d+){0,2}(?:\s+<=?\d+(?:\.\d+){0,2})?)$/
+const MAX_DEPS = 40
+
 function normalizeDeps(raw: Record<string, string> | Map<string, string> | null | undefined): Record<string, string> {
     if (!raw) return {}
     const entries = raw instanceof Map ? Array.from(raw.entries()) : Object.entries(raw)
+    if (entries.length > MAX_DEPS) {
+        throw new Error(`Слишком много npm-зависимостей (максимум ${MAX_DEPS})`)
+    }
     const out: Record<string, string> = {}
     for (const [k, v] of entries) {
         const pkg = String(k || '').trim()
         if (!pkg || pkg === 'dotenv' || pkg === 'dotenv/config') continue
-        const ver = String(v || '').trim()
-        out[pkg] = !ver || ver === 'latest' ? 'latest' : ver
+        if (!SAFE_PKG_NAME_RE.test(pkg) || pkg.includes('..')) {
+            throw new Error(`Недопустимое имя npm-пакета: «${pkg}»`)
+        }
+        const ver = String(v || '').trim() || 'latest'
+        if (!SAFE_VERSION_RE.test(ver)) {
+            throw new Error(`Недопустимая версия пакета «${pkg}»: «${ver}» (URL, git и file-зависимости запрещены)`)
+        }
+        out[pkg] = ver
     }
     return out
 }
@@ -35,7 +49,7 @@ async function runNpmInstall(cwd: string): Promise<void> {
     await new Promise<void>((resolve, reject) => {
         const child = spawn(
             cmd,
-            ['install', '--no-audit', '--no-fund', '--omit=dev', '--loglevel=error'],
+            ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--omit=dev', '--loglevel=error'],
             {
                 cwd,
                 shell: process.platform === 'win32',

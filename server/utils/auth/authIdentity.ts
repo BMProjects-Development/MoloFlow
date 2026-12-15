@@ -1,48 +1,78 @@
-// server/utils/authIdentity.ts
-// Единственный источник личности пользователя: подписанный JWT с полем userId.
-// Токен предприятия (enterprises/login) личность не задаёт, поэтому по нему доступа не будет.
-import { getHeader, getCookie, type H3Event } from 'h3'
-import { Types } from 'mongoose'
-import jwt from 'jsonwebtoken'
-import { getJwtSecret, SESSION_COOKIE } from './sessionToken'
+// server/utils/auth/authIdentity.ts
+// Единственный источник личности пользователя: подписанный JWT с активной серверной сессией (jti + tokenVersion).
+// Токен предприятия (enterprises/login) и заголовки x-user-id личность НЕ задают.
+import { createError, getCookie, getHeader, type H3Event } from 'h3'
+import { SESSION_COOKIE, verifyUserSessionToken } from './sessionToken'
 
 export interface SessionIdentity {
     userId: string
+    jti?: string
+    tokenVersion?: number
     source: 'context' | 'jwt'
 }
 
-const isOid = (v: unknown): v is string =>
-    typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v) && Types.ObjectId.isValid(v)
-
-/** Все токены, которые могут прийти с запросом: заголовки и cookie. */
-function candidateTokens(event: H3Event): string[] {
+/** Все токены, которые могут прийти с запросом: httpOnly-cookie и заголовок Authorization. */
+export function extractCandidateTokens(event: H3Event): string[] {
     const out: string[] = []
-    const auth = getHeader(event, 'authorization')
-    if (auth) out.push(auth.replace(/^Bearer\s+/i, '').trim())
-    const ent = getHeader(event, 'x-enterprise-token')
-    if (ent) out.push(ent.trim())
+    // Приоритет — httpOnly-cookie molo_session (недоступна JS/XSS)
     for (const name of [SESSION_COOKIE, 'token']) {
         const c = getCookie(event, name)
-        if (c) out.push(c)
+        if (c) out.push(c.trim())
+    }
+    const auth = getHeader(event, 'authorization')
+    if (auth && /^Bearer\s+/i.test(auth)) {
+        const raw = auth.replace(/^Bearer\s+/i, '').trim()
+        if (raw && raw.includes('.')) out.push(raw)
     }
     return [...new Set(out.filter(Boolean))]
 }
 
-export function resolveSessionIdentity(event: H3Event): SessionIdentity | null {
+export async function resolveSessionIdentity(event: H3Event): Promise<SessionIdentity | null> {
+    if (event.context._sessionIdentityResolved) {
+        return (event.context.auth as SessionIdentity | null) ?? null
+    }
+
     const ctxUser = event.context.user
     const ctxId = ctxUser?._id || ctxUser?.id
-    if (ctxId) return { userId: String(ctxId), source: 'context' }
+    if (ctxId && event.context._trustedContextUser === true) {
+        const identity: SessionIdentity = { userId: String(ctxId), source: 'context' }
+        event.context.auth = identity
+        event.context._sessionIdentityResolved = true
+        return identity
+    }
 
-    const secret = getJwtSecret()
-    for (const raw of candidateTokens(event)) {
-        try {
-            const decoded: any = jwt.verify(raw, secret)
-            if (decoded?.type === 'user' && isOid(decoded.userId)) {
-                return { userId: decoded.userId, source: 'jwt' }
+    const tokens = extractCandidateTokens(event)
+    for (const raw of tokens) {
+        const verified = await verifyUserSessionToken(raw)
+        if (verified) {
+            const identity: SessionIdentity = {
+                userId: verified.userId,
+                jti: verified.jti,
+                tokenVersion: verified.tokenVersion,
+                source: 'jwt'
             }
-        } catch {
-            // чужой, просроченный или подделанный токен — пробуем следующий
+            event.context.auth = identity
+            event.context._sessionIdentityResolved = true
+            return identity
         }
     }
+
+    event.context.auth = null
+    event.context._sessionIdentityResolved = true
     return null
+}
+
+/**
+ * Требует действительную пользовательскую сессию или бросает 401 (с кодом SESSION_INVALID).
+ */
+export async function requireSessionIdentity(event: H3Event): Promise<SessionIdentity> {
+    const identity = await resolveSessionIdentity(event)
+    if (!identity?.userId) {
+        throw createError({
+            statusCode: 401,
+            message: 'Требуется авторизация (сессия недействительна или истекла)',
+            data: { code: 'SESSION_INVALID' }
+        })
+    }
+    return identity
 }

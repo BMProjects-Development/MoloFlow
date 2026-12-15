@@ -44,7 +44,14 @@ export default defineEventHandler(async (event) => {
             name = `${src.name} (копия)`
         }
 
-        // 3. Создаём локально: модуль попадает в БД получателя и в каталог, приватный
+        // 3. Создаём локально: модуль попадает в БД получателя и в каталог, приватный.
+        // Файлы .env / секреты исходного предприятия никогда не переносятся при импорте!
+        const safeFiles = (src.files || []).filter((f: any) => {
+            const p = String(f?.path || f?.name || '').toLowerCase()
+            const base = p.split('/').pop() || p
+            return f?.format !== 'env' && base !== '.env' && !base.startsWith('.env.') && !base.endsWith('.env')
+        })
+
         const doc = await createModule(targetId, { id: actor.id, name: actor.name }, {
             name,
             fileName,
@@ -53,7 +60,7 @@ export default defineEventHandler(async (event) => {
             tags: src.tags || [],
             previewImage: src.previewImage || null,
             code: src.code || '',
-            files: src.files || [],
+            files: safeFiles,
             dependencies: src.dependencies || {},
             devDependencies: src.devDependencies || {},
             clientHooks: src.clientHooks || {},

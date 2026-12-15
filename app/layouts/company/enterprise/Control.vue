@@ -559,7 +559,7 @@ onMounted(async () => {
           <UIMoloLoaders v-if="membersLoading" wndLoader />
 
           <div v-else class="members-dashboard">
-            <div class="quick-add-col">
+            <div v-if="store.hasPermission('access:manage')" class="quick-add-col">
               <span class="sub-title">Быстрое добавление</span>
               <UIMoloInput
                   v-model="searchQuery"
